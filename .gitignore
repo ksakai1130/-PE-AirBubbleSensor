@@ -1,0 +1,38 @@
+# Visual Studio / MFC
+.vs/
+[Bb]in/
+[Oo]bj/
+x64/
+x86/
+[Dd]ebug*/
+[Rr]elease*/
+ipch/
+
+# VS データベース/個人設定
+*.VC.db
+*.VC.opendb
+*.suo
+*.user
+*.sdf
+*.opensdf
+
+# ビルド生成物
+*.obj
+*.iobj
+*.pdb
+*.ipdb
+*.ilk
+*.tlog
+*.log
+*.cache
+*.tmp
+*.pch
+*.res
+*.manifest
+*.exe
+*.dll
+*.lib
+*.exp
+
+# MFC リソース中間ファイル
+*.aps
