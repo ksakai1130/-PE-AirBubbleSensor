@@ -5,6 +5,7 @@
 #include "framework.h"
 #include "PE250925.h"
 #include "motion_csv/ArduinoComm_CSV.h"
+#include "SerialLogHelper.h"
 #include "MotionMessages.h"
 #include <mmsystem.h>
 #include <filesystem>
@@ -80,6 +81,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWndEx)
     ON_WM_HOTKEY()
     ON_WM_TIMER()
     ON_WM_DESTROY()
+    ON_MESSAGE(WM_APP_APPEND_LOG, &CMainFrame::OnAppendLog)  // ★追加
 END_MESSAGE_MAP()
 
 static UINT indicators[] =
@@ -112,17 +114,14 @@ int CMainFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
         TRACE0("ツールバー作成失敗\n"); return -1;
     }
 
-    CString strToolBarName; BOOL bNameValid;
-    bNameValid = strToolBarName.LoadString(IDS_TOOLBAR_STANDARD); ASSERT(bNameValid);
+    CString strToolBarName;
+    strToolBarName.LoadString(IDS_TOOLBAR_STANDARD);
     m_wndToolBar.SetWindowText(strToolBarName);
 
-    CString strCustomize; bNameValid = strCustomize.LoadString(IDS_TOOLBAR_CUSTOMIZE); ASSERT(bNameValid);
+    CString strCustomize;
+    strCustomize.LoadString(IDS_TOOLBAR_CUSTOMIZE);
     m_wndToolBar.EnableCustomizeButton(TRUE, ID_VIEW_CUSTOMIZE, strCustomize);
 
-    InitUserToolbars(nullptr, uiFirstUserToolBarId, uiLastUserToolBarId);
-
-    if (!m_wndStatusBar.Create(this)) { TRACE0("ステータス バー作成失敗\n"); return -1; }
-    m_wndStatusBar.SetIndicators(indicators, sizeof(indicators) / sizeof(UINT));
 
     m_wndMenuBar.EnableDocking(CBRS_ALIGN_ANY);
     m_wndToolBar.EnableDocking(CBRS_ALIGN_ANY);
@@ -169,13 +168,30 @@ int CMainFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
     // 1行エディット(非表示で作っておく) + Ctrl+L ホットキー登録
     {
         DWORD st = WS_CHILD | WS_BORDER | ES_LEFT | ES_AUTOHSCROLL;
-        m_cmdEdit.Create(st, CRect(0, 0, 0, 0), this, 0xF100);
-        m_cmdEdit.SetFont(m_wndStatusBar.GetFont());
-        ShowCmdEdit(FALSE);
-        if (!RegisterHotKey(m_hWnd, 7, MOD_CONTROL, 'L')) {
-            TRACE(L"[ERR] RegisterHotKey(Ctrl+L) failed: %lu\n", GetLastError());
+        BOOL ok = m_cmdEdit.Create(st, CRect(0, 0, 0, 0), this, 0xF100);
+        if (!ok) { TRACE(L"[ERR] m_cmdEdit.Create failed\n"); return -1; }
+
+        // フォント：StatusBar が“ウィンドウとして”できている時だけ拝借する
+        CFont* pSBFont = nullptr;
+        if (::IsWindow(m_wndStatusBar.GetSafeHwnd()))     // ← 先にウィンドウの存在を確認
+        {
+            pSBFont = m_wndStatusBar.GetFont();           // ここで初めて GetFont を呼ぶ
         }
+
+        if (pSBFont && pSBFont->GetSafeHandle() != NULL)
+        {
+            m_cmdEdit.SetFont(pSBFont);
+        }
+        else
+        {
+            // 既定 GUI フォントにフォールバック（安全）
+            HFONT hGui = (HFONT)::GetStockObject(DEFAULT_GUI_FONT);
+            if (hGui)
+                m_cmdEdit.SendMessage(WM_SETFONT, (WPARAM)hGui, FALSE);
+        }
+
     }
+
 
     return 0;
 }
@@ -549,6 +565,30 @@ void CMainFrame::OnSettingChange(UINT uFlags, LPCTSTR lpszSection)
 {
     CFrameWndEx::OnSettingChange(uFlags, lpszSection); m_wndOutput.UpdateFonts();
 }
+
+// ★ 色付きログを受け取る（SerialLogHelper から Post される）
+LRESULT CMainFrame::OnAppendLog(WPARAM wParam, LPARAM lParam)
+{
+    // wParam: COLORREF, lParam: new CString*(メッセージ)
+    std::unique_ptr<CString> p((CString*)lParam);
+    if (!p) return 0;
+    const COLORREF col = static_cast<COLORREF>(wParam);
+    const CString  msg = *p;
+
+    // 1) ステータスバー（左ペイン）に表示
+    m_wndStatusBar.SetPaneText(0, msg);
+
+    // 2) Output ペインの Serial タブへ色付きで追記（公開API）
+    //    タグはとりあえず "LOG" にしています。必要なら "TX"/"RX" 等に変更可。
+    m_wndOutput.SerialLog(_T("LOG"), msg, col);
+
+    // 3) 既存の Build/Debug/Find タブへも入れたい場合は公開API AddString を使う
+    // m_wndOutput.AddString(1, msg); // 例: Debug タブ(1)へもテキストだけ追記
+
+    return 0;
+}
+
+
 
 // --- 終了 ---
 void CMainFrame::OnDestroy()

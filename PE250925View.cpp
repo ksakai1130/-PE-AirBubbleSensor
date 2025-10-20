@@ -7,16 +7,13 @@
 
 #include "PE250925Doc.h"
 #include "PE250925View.h"
+#include "MotionMessages.h"
 #include <atlimage.h>
 #include <algorithm>
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
 #endif
-
-// View の列挙型をこの cpp 内で明確化
-using ViewRunStatus = CPE250925View::RunStatus;
-
 
 // === ヘルパ ===
 static void DrawRoundedRect(CDC& dc, const CRect& r, COLORREF fill, COLORREF border = RGB(180, 180, 180))
@@ -72,16 +69,16 @@ static void DrawStatusPill(CDC& dc, const CRect& r, const CString& text,
     dc.DrawText(text, t, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     dc.SetTextColor(old); dc.SetBkMode(oldBk);
 }
-static void GetStatusStyle(ViewRunStatus st, CString& label,
+static void GetStatusStyle(RunStatus st, CString& label,
     COLORREF& fill, COLORREF& border, COLORREF& txt)
 {
     switch (st) {
-    case ViewRunStatus::Standby:  label = _T("待機");     fill = RGB(230, 230, 230); border = RGB(180, 180, 180); txt = RGB(20, 20, 20);  break;
-    case ViewRunStatus::Ready:    label = _T("準備完了"); fill = RGB(200, 230, 255); border = RGB(60, 130, 200);  txt = RGB(20, 50, 90);  break;
-    case ViewRunStatus::Running:  label = _T("運転中");   fill = RGB(190, 235, 190); border = RGB(60, 160, 60);   txt = RGB(15, 60, 15);  break;
-    case ViewRunStatus::Done:     label = _T("検査終了"); fill = RGB(200, 245, 240); border = RGB(50, 160, 150);  txt = RGB(10, 80, 80);  break;
-    case ViewRunStatus::Abnormal: label = _T("異常");     fill = RGB(255, 220, 180); border = RGB(220, 140, 60);  txt = RGB(90, 40, 0);   break;
-    case ViewRunStatus::EStop:    label = _T("非常停止"); fill = RGB(255, 190, 190); border = RGB(220, 60, 60);   txt = RGB(90, 10, 10);  break;
+    case RunStatus::Standby:  label = _T("待機");     fill = RGB(230, 230, 230); border = RGB(180, 180, 180); txt = RGB(20, 20, 20);  break;
+    case RunStatus::Ready:    label = _T("準備完了"); fill = RGB(200, 230, 255); border = RGB(60, 130, 200);  txt = RGB(20, 50, 90);  break;
+    case RunStatus::Running:  label = _T("運転中");   fill = RGB(190, 235, 190); border = RGB(60, 160, 60);   txt = RGB(15, 60, 15);  break;
+    case RunStatus::Done:     label = _T("検査終了"); fill = RGB(200, 245, 240); border = RGB(50, 160, 150);  txt = RGB(10, 80, 80);  break;
+    case RunStatus::Abnormal: label = _T("異常");     fill = RGB(255, 220, 180); border = RGB(220, 140, 60);  txt = RGB(90, 40, 0);   break;
+    case RunStatus::EStop:    label = _T("非常停止"); fill = RGB(255, 190, 190); border = RGB(220, 60, 60);   txt = RGB(90, 10, 10);  break;
     }
 }
 
@@ -89,27 +86,21 @@ static void GetStatusStyle(ViewRunStatus st, CString& label,
 IMPLEMENT_DYNCREATE(CPE250925View, CView)
 
 BEGIN_MESSAGE_MAP(CPE250925View, CView)
-    // 印刷
     ON_COMMAND(ID_FILE_PRINT, &CView::OnFilePrint)
     ON_COMMAND(ID_FILE_PRINT_DIRECT, &CView::OnFilePrint)
     ON_COMMAND(ID_FILE_PRINT_PREVIEW, &CPE250925View::OnFilePrintPreview)
     ON_WM_CONTEXTMENU()
     ON_WM_RBUTTONUP()
 
-    // ページめくり
     ON_COMMAND(ID_VIEW_PREV, &CPE250925View::OnViewPrev)
     ON_COMMAND(ID_VIEW_NEXT, &CPE250925View::OnViewNext)
     ON_UPDATE_COMMAND_UI(ID_VIEW_PREV, &CPE250925View::OnUpdateViewPrev)
     ON_UPDATE_COMMAND_UI(ID_VIEW_NEXT, &CPE250925View::OnUpdateViewNext)
 
-    // Doc → View 通知（WM_APP_UPDATE_STATUS_TIME は View.h に定義）
     ON_MESSAGE(WM_APP_UPDATE_STATUS_TIME, &CPE250925View::OnUpdateStatusTime)
-
-    // 右上の画像ボタン用クリック
     ON_WM_LBUTTONUP()
 END_MESSAGE_MAP()
 
-// コンストラクタ/デストラクタ/Window
 CPE250925View::CPE250925View() noexcept {}
 CPE250925View::~CPE250925View() {}
 
@@ -121,7 +112,6 @@ BOOL CPE250925View::PreCreateWindow(CREATESTRUCT& cs)
 void CPE250925View::OnInitialUpdate()
 {
     CView::OnInitialUpdate();
-    // 画像のパスは環境に合わせて変更
     if (m_imgPrev.IsNull()) m_imgPrev.Load(_T("C:\\Users\\youtheng\\Desktop\\vs\\PE250925\\Material\\prev.png"));
     if (m_imgNext.IsNull()) m_imgNext.Load(_T("C:\\Users\\youtheng\\Desktop\\vs\\PE250925\\Material\\next.png"));
     if (m_imgLogo.IsNull()) m_imgLogo.Load(_T("C:\\Users\\youtheng\\Desktop\\vs\\PE250925\\Material\\YE_logoOnly(W).png"));
@@ -133,35 +123,33 @@ void CPE250925View::OnDraw(CDC* pDC)
     ASSERT_VALID(pDoc);
     if (!pDoc) return;
 
-    // Doc の唯一状態を反映（送信元に依存しない設計）
-    m_status = static_cast<ViewRunStatus>(pDoc->m_runStatus);
+    // Doc の唯一状態を反映
+    m_status = pDoc->m_runStatus;
 
     const int pageCount = (int)pDoc->m_pages.size();
     if (pageCount == 0) return;
     if (m_page >= pageCount) m_page = pageCount - 1;
     const PageViewData& page = pDoc->m_pages[m_page];
 
-    // ダブルバッファ
     CRect rc; GetClientRect(&rc);
+
     CDC mem; mem.CreateCompatibleDC(pDC);
     CBitmap bmp; bmp.CreateCompatibleBitmap(pDC, rc.Width(), rc.Height());
     CBitmap* oldBmp = mem.SelectObject(&bmp);
     mem.FillSolidRect(rc, RGB(245, 245, 245));
 
-    // フォント
     LOGFONT lf{}; _tcscpy_s(lf.lfFaceName, _T("Meiryo UI"));
     lf.lfHeight = -MulDiv(18, GetDeviceCaps(pDC->m_hDC, LOGPIXELSY), 72);
     CFont fHeader; fHeader.CreateFontIndirect(&lf);
     lf.lfHeight = -MulDiv(12, GetDeviceCaps(pDC->m_hDC, LOGPIXELSY), 72);
     CFont fText;   fText.CreateFontIndirect(&lf);
 
-    // レイアウト
     const int margin = 12, headerH = 72;
     CRect rcOuter = rc; rcOuter.DeflateRect(margin, margin);
     CRect rcHeader = rcOuter; rcHeader.bottom = rcHeader.top + headerH;
     CRect rcBody = rcOuter; rcBody.top = rcHeader.bottom + 4;
 
-    // ヘッダ背景＋下線
+    // Header 背景＋下線
     mem.FillSolidRect(rcHeader, RGB(255, 255, 255));
     CPen pen(PS_SOLID, 1, RGB(200, 200, 200)); CPen* op = mem.SelectObject(&pen);
     mem.MoveTo(rcHeader.left, rcHeader.bottom - 1); mem.LineTo(rcHeader.right, rcHeader.bottom - 1);
@@ -186,7 +174,7 @@ void CPE250925View::OnDraw(CDC* pDC)
         }
     }
 
-    // ステータスピル（縦中央）
+    // ステータスピル（縦位置を中央に）
     const int pillH = 32;
     CRect rcPill = rcHeader;
     rcPill.left += (logoW > 0 ? (logoW + logoPad * 2) : logoPad);
@@ -200,7 +188,7 @@ void CPE250925View::OnDraw(CDC* pDC)
     DrawStatusPill(mem, rcPill, stLabel, stFill, stBorder, stTxt);
     mem.SelectObject(ofH);
 
-    // パレット番号（ピルと上下合わせ）
+    // パレット番号（ステータスピルと完全に縦位置合わせ）
     CFont* of = mem.SelectObject(&fHeader);
     CRect rcPal;
     rcPal.left = rcPill.right + 12;
@@ -264,7 +252,7 @@ void CPE250925View::OnDraw(CDC* pDC)
         CRect rProd = cell; rProd.bottom = rProd.top + 24; rProd.DeflateRect(6, 4);
         mem.DrawText(w.productNo, rProd, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
-        // 総合判定バッジ
+        // 判定バッジ
         CRect rBadge = rProd; rBadge.top = rProd.bottom + 4; rBadge.bottom = rBadge.top + 26; rBadge.DeflateRect(8, 0);
         DrawBadge(mem, rBadge, overallOK);
 
@@ -300,10 +288,12 @@ void CPE250925View::OnDraw(CDC* pDC)
         if (w.ysJudge == Judge::NG && !w.ysImagePath.IsEmpty()) DrawImageFit(mem, w.ysImagePath, boxYS);
     }
 
-    // 転送
     pDC->BitBlt(0, 0, rc.Width(), rc.Height(), &mem, 0, 0, SRCCOPY);
     mem.SelectObject(oldBmp);
 }
+
+// ===== ここまで OnDraw 等 各関数が閉じていることを確認 =====
+
 
 // 印刷
 void CPE250925View::OnFilePrintPreview()
@@ -312,19 +302,21 @@ void CPE250925View::OnFilePrintPreview()
     AFXPrintPreview(this);
 #endif
 }
+
 BOOL CPE250925View::OnPreparePrinting(CPrintInfo* pInfo)
 {
     return DoPreparePrinting(pInfo);
 }
+
 void CPE250925View::OnBeginPrinting(CDC* /*pDC*/, CPrintInfo* /*pInfo*/) {}
 void CPE250925View::OnEndPrinting(CDC* /*pDC*/, CPrintInfo* /*pInfo*/) {}
 
-// 右クリック → コンテキストメニュー（標準 MFC）
 void CPE250925View::OnRButtonUp(UINT /* nFlags */, CPoint point)
 {
     ClientToScreen(&point);
     OnContextMenu(this, point);
 }
+
 void CPE250925View::OnContextMenu(CWnd* /* pWnd */, CPoint point)
 {
 #ifndef SHARED_HANDLERS
@@ -332,43 +324,61 @@ void CPE250925View::OnContextMenu(CWnd* /* pWnd */, CPoint point)
 #endif
 }
 
-// 診断
+
+// ===== 診断 =====
 #ifdef _DEBUG
 void CPE250925View::AssertValid() const { CView::AssertValid(); }
 void CPE250925View::Dump(CDumpContext& dc) const { CView::Dump(dc); }
+
 CPE250925Doc* CPE250925View::GetDocument() const
 {
     ASSERT(m_pDocument->IsKindOf(RUNTIME_CLASS(CPE250925Doc)));
     return (CPE250925Doc*)m_pDocument;
 }
-#endif
+#endif //_DEBUG
 
-// ページめくり＆ボタン判定
-void CPE250925View::OnViewPrev() { if (m_page > 0) { --m_page; Invalidate(); } }
+
+// ===== ページめくり =====
+void CPE250925View::OnViewPrev()
+{
+    if (m_page > 0) { --m_page; Invalidate(); }
+}
+
 void CPE250925View::OnViewNext()
 {
     int pageCount = (int)GetDocument()->m_pages.size();
     if (m_page + 1 < pageCount) { ++m_page; Invalidate(); }
 }
+
+// マウスクリックでページ送り（右上の画像ボタンをヒット）
 void CPE250925View::OnLButtonUp(UINT nFlags, CPoint pt)
 {
     if (m_rcBtnPrev.PtInRect(pt)) { OnViewPrev(); return; }
     if (m_rcBtnNext.PtInRect(pt)) { OnViewNext(); return; }
     CView::OnLButtonUp(nFlags, pt);
 }
-void CPE250925View::OnUpdateViewPrev(CCmdUI* pCmdUI) { pCmdUI->Enable(m_page > 0); }
+
+void CPE250925View::OnUpdateViewPrev(CCmdUI* pCmdUI)
+{
+    pCmdUI->Enable(m_page > 0);
+}
+
 void CPE250925View::OnUpdateViewNext(CCmdUI* pCmdUI)
 {
     int pageCount = (int)GetDocument()->m_pages.size();
     pCmdUI->Enable(m_page + 1 < pageCount);
 }
 
-// Doc→View 状態更新（lParam は現在未使用）
+// Doc→View 状態/時刻（時刻は無視）更新
 LRESULT CPE250925View::OnUpdateStatusTime(WPARAM wParam, LPARAM lParam)
 {
-    m_status = static_cast<ViewRunStatus>(wParam);
+    // 状態のみ反映
+    m_status = static_cast<RunStatus>(wParam);
+
+    // 時刻は使わないので、来ていても解放のみ
     CString* pTime = reinterpret_cast<CString*>(lParam);
     if (pTime) delete pTime;
+
     Invalidate(FALSE);
     return 0;
 }

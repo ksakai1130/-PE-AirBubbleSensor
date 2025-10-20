@@ -45,7 +45,7 @@ public: // オーバーライド
     virtual BOOL PreCreateWindow(CREATESTRUCT& cs);
     virtual BOOL LoadFrame(UINT nIDResource, DWORD dwDefaultStyle = WS_OVERLAPPEDWINDOW | FWS_ADDTOTITLE,
         CWnd* pParentWnd = nullptr, CCreateContext* pContext = nullptr);
-    virtual BOOL PreTranslateMessage(MSG* pMsg) override;   // ← 二重宣言を解消してここに一本化
+    virtual BOOL PreTranslateMessage(MSG* pMsg) override;   // ← ここに一本化
 
 public: // 実装
     virtual ~CMainFrame();
@@ -76,8 +76,6 @@ protected: // メッセージ割り当て関数
     afx_msg void OnHotKey(UINT nHotKeyId, UINT nKey1, UINT nKey2);
     afx_msg void OnTimer(UINT_PTR nIDEvent);
 
-
-
     // ★ Motion CSV 追加（ハンドラ）
     afx_msg LRESULT OnSerialLine(WPARAM, LPARAM);
     afx_msg LRESULT OnReqDone(WPARAM, LPARAM);
@@ -91,6 +89,9 @@ protected: // メッセージ割り当て関数
     afx_msg void    OnModeStop();
     afx_msg void    OnToggleMute();
     afx_msg void    OnDestroy();   // 終了時にClose
+
+    // ★ 追加：色付きログ受信
+    afx_msg LRESULT OnAppendLog(WPARAM wParam, LPARAM lParam);
 
     DECLARE_MESSAGE_MAP()
 

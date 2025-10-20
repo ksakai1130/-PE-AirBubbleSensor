@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <string>
 #include <vector>
+#include "SerialLogHelper.h"
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
@@ -49,7 +50,7 @@ void CPE250925Doc::SeedDummy()
     m_pages.clear();
 
     const int firstPalette = 5120001; // 起点
-    const int totalPages = 10;        // 10ページ
+    const int totalPages = 10;      // 10ページ
     const int worksPerPage = 5;       // 1ページ=5ワーク（表示は5列）
 
     for (int p = 0; p < totalPages; ++p) {
@@ -87,10 +88,14 @@ void CPE250925Doc::SetRunStatus(RunStatus st)
     BroadcastStatusToViews(st, _T(""));
 }
 
+// ★★★ 受信1行の処理（ArduinoでもCtrl+Lでも共通）— ログ＋UI更新を一体化 ★★★
 void CPE250925Doc::OnSerialLine(const std::string& line)
 {
     CStringW wline(line.c_str()); wline.Trim();
     if (wline.IsEmpty()) return;
+
+    // 受信ログ（青）
+    LogSerial(_T("RX"), wline, RGB(60, 120, 220));
 
     // トークン分割
     std::vector<CString> tok;
@@ -104,7 +109,7 @@ void CPE250925Doc::OnSerialLine(const std::string& line)
     auto eqi = [](const CString& a, const wchar_t* b) { return a.CompareNoCase(b) == 0; };
     auto has = [&](const wchar_t* s) { for (auto& t : tok) if (eqi(t, s)) return true; return false; };
 
-    // 既定は Standby
+    // 既定は Standby（共通型を使用）
     RunStatus st = RunStatus::Standby;
 
     if (!tok.empty()) {
@@ -121,12 +126,20 @@ void CPE250925Doc::OnSerialLine(const std::string& line)
         else if (eqi(tok[0], L"ERR")) {
             st = RunStatus::Abnormal;
         }
+        else if (eqi(tok[0], L"STATUS")) {
+            // STATUS,* はログに残すのみでもOK（必要ならここで要素を解析）
+        }
         else {
-            return; // 不明行
+            return; // 不明は無視
         }
     }
 
+    // Doc の唯一状態に反映
     SetRunStatus(st);
+
+    // UI反映のログ（薄紫）
+    CString msg; msg.Format(_T("UI => 状態=%d"), (int)st);
+    LogSerial(_T("STATUS"), msg, RGB(140, 90, 180));
 }
 
 void CPE250925Doc::BroadcastStatusToViews(RunStatus st, const CString& /*measuredAt*/)

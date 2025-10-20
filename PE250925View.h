@@ -4,11 +4,7 @@
 class CPE250925Doc;
 
 #include <atlimage.h>
-
-// Doc→View 通知メッセージ（未定義なら定義）
-#ifndef WM_APP_UPDATE_STATUS_TIME
-#define WM_APP_UPDATE_STATUS_TIME (WM_APP + 100)
-#endif
+#include "MotionMessages.h"  // ★ RunStatus / WM_APP_* 共通
 
 class CPE250925View : public CView
 {
@@ -19,19 +15,7 @@ protected:
 public:
     CPE250925Doc* GetDocument() const;
 
-    // ==== RunStatus は public に ====
-    enum class RunStatus {
-        Standby,   // 待機
-        Ready,     // 準備完了
-        Running,   // 運転中
-        Done,      // 検査終了
-        Abnormal,  // 異常
-        EStop      // 非常停止
-    };
-    RunStatus m_status = RunStatus::Standby;
-
-public:
-    // 描画・初期化
+    // 描画・ウィンドウ作成
     virtual void OnDraw(CDC* pDC) override;
     virtual BOOL PreCreateWindow(CREATESTRUCT& cs) override;
     virtual void OnInitialUpdate() override;
@@ -45,16 +29,19 @@ protected:
 public:
     virtual ~CPE250925View();
 
+    // 現在の運転状態（共通列挙を使用）
+    RunStatus m_status = RunStatus::Standby;
+
 #ifdef _DEBUG
     virtual void AssertValid() const override;
     virtual void Dump(CDumpContext& dc) const override;
 #endif
 
 protected:
-    // ===== ページング/ボタン関係 =====
-    int   m_page = 0;
-    CRect m_rcBtnPrev;
-    CRect m_rcBtnNext;
+    // ページング/ボタン関係
+    int   m_page = 0;         // 現在ページ（0始まり）
+    CRect m_rcBtnPrev;        // 右上Prevボタンのヒット領域
+    CRect m_rcBtnNext;        // 右上Nextボタンのヒット領域
 
     // 画像ボタン
     CImage m_imgPrev;
@@ -70,17 +57,15 @@ protected:
     afx_msg void OnUpdateViewPrev(CCmdUI* pCmdUI);
     afx_msg void OnUpdateViewNext(CCmdUI* pCmdUI);
 
-    // Doc からの状態通知
-    //  wParam: RunStatus, lParam: CString*（来ていれば delete）
+    // Doc/受信スレッドからの状態更新（WM_APP_UPDATE_STATUS_TIME）
+    //  wParam: RunStatus（enum値）
+    //  lParam: CString*（旧互換。使わないので delete のみ）
     afx_msg LRESULT OnUpdateStatusTime(WPARAM wParam, LPARAM lParam);
 
-    // 右クリックメニュー（← 重複しないように1回だけ宣言）
+protected:
+    afx_msg void OnFilePrintPreview();
     afx_msg void OnRButtonUp(UINT nFlags, CPoint point);
     afx_msg void OnContextMenu(CWnd* pWnd, CPoint point);
-
-    // 印刷プレビュー
-    afx_msg void OnFilePrintPreview();
-
     DECLARE_MESSAGE_MAP()
 };
 
