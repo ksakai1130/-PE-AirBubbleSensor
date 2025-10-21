@@ -4,17 +4,19 @@
 #include "pch.h"
 #include "framework.h"
 #include "PE250925.h"
+
 #include "motion_csv/ArduinoComm_CSV.h"
 #include "SerialLogHelper.h"
 #include "MotionMessages.h"
+
 #include <mmsystem.h>
 #include <filesystem>
 #include <vector>
 #pragma comment(lib, "winmm.lib")
-#include "PE250925View.h"   // ★追加
-#include "PE250925Doc.h"    // ★追加
-#include <atlconv.h>        // 変換（保険）
 
+#include "PE250925View.h"
+#include "PE250925Doc.h"
+#include <atlconv.h>
 
 #include "MainFrm.h"
 
@@ -81,7 +83,9 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWndEx)
     ON_WM_HOTKEY()
     ON_WM_TIMER()
     ON_WM_DESTROY()
-    ON_MESSAGE(WM_APP_APPEND_LOG, &CMainFrame::OnAppendLog)  // ★追加
+
+    // 色付きログ（OutputWnd 経由）
+    ON_MESSAGE(WM_APP_APPEND_LOG, &CMainFrame::OnAppendLog)
 END_MESSAGE_MAP()
 
 static UINT indicators[] =
@@ -104,6 +108,7 @@ int CMainFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
 {
     if (CFrameWndEx::OnCreate(lpCreateStruct) == -1) return -1;
 
+    // メニュー/ツールバー
     if (!m_wndMenuBar.Create(this)) { TRACE0("メニュー バー作成失敗\n"); return -1; }
     m_wndMenuBar.SetPaneStyle(m_wndMenuBar.GetPaneStyle() | CBRS_SIZE_DYNAMIC | CBRS_TOOLTIPS | CBRS_FLYBY);
     CMFCPopupMenu::SetForceMenuFocus(FALSE);
@@ -114,15 +119,13 @@ int CMainFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
         TRACE0("ツールバー作成失敗\n"); return -1;
     }
 
-    CString strToolBarName;
-    strToolBarName.LoadString(IDS_TOOLBAR_STANDARD);
+    CString strToolBarName; strToolBarName.LoadString(IDS_TOOLBAR_STANDARD);
     m_wndToolBar.SetWindowText(strToolBarName);
 
-    CString strCustomize;
-    strCustomize.LoadString(IDS_TOOLBAR_CUSTOMIZE);
+    CString strCustomize; strCustomize.LoadString(IDS_TOOLBAR_CUSTOMIZE);
     m_wndToolBar.EnableCustomizeButton(TRUE, ID_VIEW_CUSTOMIZE, strCustomize);
 
-
+    // ドッキング設定
     m_wndMenuBar.EnableDocking(CBRS_ALIGN_ANY);
     m_wndToolBar.EnableDocking(CBRS_ALIGN_ANY);
     EnableDocking(CBRS_ALIGN_ANY);
@@ -132,14 +135,27 @@ int CMainFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
     CDockingManager::SetDockingMode(DT_SMART);
     EnableAutoHidePanes(CBRS_ALIGN_ANY);
 
+    if (!m_wndStatusBar.Create(this) ||
+        !m_wndStatusBar.SetIndicators(indicators, (int)(sizeof(indicators) / sizeof(UINT))))
+    {
+        TRACE0("ステータスバー作成失敗\n");
+        return -1;
+    }
+    // 左ペインを伸縮にして初期テキストを入れておく（任意）
+    m_wndStatusBar.SetPaneInfo(0, ID_SEPARATOR, SBPS_STRETCH, 0);
+    m_wndStatusBar.SetPaneInfo(1, ID_SEPARATOR, 0, 0);
+    m_wndStatusBar.SetPaneText(0, L"Ready");
+    m_wndStatusBar.SetPaneText(1, L"音声: ON(🔊)");
+
     CMFCToolBar::AddToolBarForImageCollection(IDR_MENU_IMAGES, theApp.m_bHiColorIcons ? IDB_MENU_IMAGES_24 : 0);
 
+    // 既存ドッキングウィンドウ
     if (!CreateDockingWindows()) { TRACE0("ドッキング ウィンドウ作成失敗\n"); return -1; }
     m_wndFileView.EnableDocking(CBRS_ALIGN_ANY);
     m_wndClassView.EnableDocking(CBRS_ALIGN_ANY);
     DockPane(&m_wndFileView);
     { CDockablePane* tab = nullptr; m_wndClassView.AttachToTabWnd(&m_wndFileView, DM_SHOW, TRUE, &tab); }
-    m_wndOutput.EnableDocking(CBRS_ALIGN_ANY);   DockPane(&m_wndOutput);
+    m_wndOutput.EnableDocking(CBRS_ALIGN_ANY);     DockPane(&m_wndOutput);
     m_wndProperties.EnableDocking(CBRS_ALIGN_ANY); DockPane(&m_wndProperties);
 
     OnApplicationLook(theApp.m_nAppLook);
@@ -150,11 +166,20 @@ int CMainFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
         if (m_UserImages.Load(_T(".\\UserImages.bmp"))) CMFCToolBar::SetUserImages(&m_UserImages);
     }
 
-    // --- VOICEVOX（EXE直下）からWAVパスを組み立て ---
-    const CString base = GetExeDir() + L"\\VOICEVOX\\";
+    // --- VOICEVOX（EXE直下）から WAV パスを組み立て ---
+    const CString base = [] {
+        wchar_t buf[MAX_PATH]{}; ::GetModuleFileNameW(nullptr, buf, MAX_PATH);
+        if (wchar_t* last = wcsrchr(buf, L'\\')) *last = L'\0';
+        return CString(buf) + L"\\VOICEVOX\\";
+        }();
     auto join = [&](const wchar_t* name) -> CString {
         CString p = base + name;
-        if (!FileExists(p)) { CString w; w.Format(L"[WARN] 音声ファイルが見つかりません: %s", p.GetString()); TRACE(L"%s\n", w.GetString()); }
+        try {
+            if (!std::filesystem::exists(std::wstring(p))) {
+                CString w; w.Format(L"[WARN] 音声ファイルが見つかりません: %s", p.GetString()); TRACE(L"%s\n", w.GetString());
+            }
+        }
+        catch (...) {}
         return p;
         };
     m_wavRun = join(L"運転を開始します！.wav");
@@ -165,33 +190,37 @@ int CMainFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
     // 音声ステータス ペイン(1) 初期表示
     m_wndStatusBar.SetPaneText(1, L"音声: ON(🔊)");
 
-    // 1行エディット(非表示で作っておく) + Ctrl+L ホットキー登録
+    // 1行エディット(非表示で作っておく)
     {
         DWORD st = WS_CHILD | WS_BORDER | ES_LEFT | ES_AUTOHSCROLL;
         BOOL ok = m_cmdEdit.Create(st, CRect(0, 0, 0, 0), this, 0xF100);
         if (!ok) { TRACE(L"[ERR] m_cmdEdit.Create failed\n"); return -1; }
 
-        // フォント：StatusBar が“ウィンドウとして”できている時だけ拝借する
+        // フォント：StatusBar が出来ていればそれを流用。なければ既定フォント。
         CFont* pSBFont = nullptr;
-        if (::IsWindow(m_wndStatusBar.GetSafeHwnd()))     // ← 先にウィンドウの存在を確認
-        {
-            pSBFont = m_wndStatusBar.GetFont();           // ここで初めて GetFont を呼ぶ
+        if (::IsWindow(m_wndStatusBar.GetSafeHwnd())) {
+            pSBFont = m_wndStatusBar.GetFont();
         }
-
-        if (pSBFont && pSBFont->GetSafeHandle() != NULL)
-        {
+        if (pSBFont && pSBFont->GetSafeHandle() != NULL) {
             m_cmdEdit.SetFont(pSBFont);
         }
-        else
-        {
-            // 既定 GUI フォントにフォールバック（安全）
+        else {
             HFONT hGui = (HFONT)::GetStockObject(DEFAULT_GUI_FONT);
-            if (hGui)
-                m_cmdEdit.SendMessage(WM_SETFONT, (WPARAM)hGui, FALSE);
+            if (hGui) m_cmdEdit.SendMessage(WM_SETFONT, (WPARAM)hGui, FALSE);
         }
-
     }
 
+    // ★ Ctrl+L ホットキー登録（簡易コマンド欄の表示/非表示）
+    ::RegisterHotKey(m_hWnd, 7, MOD_CONTROL, 'L');
+
+    // ★ Serial ペインを作成して左側にドッキング
+    const UINT ID_VIEW_SERIALPANE = 12345; // かぶらないID
+    if (!m_wndSerial.Create(L"Serial", this, CRect(0, 0, 320, 220), TRUE, ID_VIEW_SERIALPANE,
+        WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | CBRS_LEFT))
+        return -1;
+
+    m_wndSerial.EnableDocking(CBRS_ALIGN_ANY);
+    DockPane(&m_wndSerial);
 
     return 0;
 }
@@ -204,7 +233,6 @@ BOOL CMainFrame::PreCreateWindow(CREATESTRUCT& cs)
 
 BOOL CMainFrame::CreateDockingWindows()
 {
-    BOOL bNameValid;
     CString s;
 
     s.LoadString(IDS_CLASS_VIEW);
@@ -299,13 +327,13 @@ LRESULT CMainFrame::OnSerialLine(WPARAM, LPARAM lp)
     std::unique_ptr<CString> p((CString*)lp); if (!p) return 0;
     CString line = *p; line.Trim();
 
-    // ==== = Docに通知してViewを更新 ==== =
-        if (auto* v = DYNAMIC_DOWNCAST(CPE250925View, GetActiveView())) {
-            if (auto* doc = v->GetDocument()) {
-                CStringA a(line);              
-                doc->OnSerialLine(std::string(a));
-            }
+    // Doc に通知して View を更新
+    if (auto* v = DYNAMIC_DOWNCAST(CPE250925View, GetActiveView())) {
+        if (auto* doc = v->GetDocument()) {
+            CStringA a(line);
+            doc->OnSerialLine(std::string(a));
         }
+    }
 
     if (ParseStatusLine(line)) { SetMessageText(line); return 0; }
 
@@ -392,19 +420,33 @@ void CMainFrame::ShowCmdEdit(BOOL on)
 {
     m_cmdVisible = on;
     if (on) {
-        CRect rcClient, rcSB; GetClientRect(&rcClient);
-        m_wndStatusBar.GetWindowRect(&rcSB); ScreenToClient(&rcSB);
+        CRect rcClient; GetClientRect(&rcClient);
+
+        CRect rcSB;
+        if (::IsWindow(m_wndStatusBar.GetSafeHwnd())) {
+            m_wndStatusBar.GetWindowRect(&rcSB);
+            ScreenToClient(&rcSB);
+        }
+        else {
+            // フォールバック：下端にいる想定で配置
+            rcSB = CRect(0, rcClient.bottom, rcClient.right, rcClient.bottom);
+        }
+
         const int h = 22; // 入力欄の高さ
-        m_cmdEdit.SetWindowPos(nullptr, rcClient.left, rcSB.top - h, rcClient.Width(), h, SWP_SHOWWINDOW);
+        m_cmdEdit.SetWindowPos(nullptr, rcClient.left, rcSB.top - h,
+            rcClient.Width(), h, SWP_SHOWWINDOW);
         m_cmdEdit.SetWindowText(L"");
         m_cmdEdit.BringWindowToTop();
         m_cmdEdit.SetFocus();
-        SetMessageText(L"[CMD] Enterで送信。例: HOME / MODE,RUN / RESET / STOP / MOVE_ABS,X,100 / MOVE2_ABS,100,50 / SIM,STATUS,TOGGLE / SIM,EVENT,ESTOP");
+        SetMessageText(L"[CMD] Enterで送信。例: HOME / MODE,RUN / RESET / STOP / MOVE_ABS,X,100 / "
+            L"MOVE2_ABS,100,50 / SIM,STATUS,TOGGLE / SIM,EVENT,ESTOP");
     }
     else {
         m_cmdEdit.ShowWindow(SW_HIDE);
     }
 }
+
+
 
 void CMainFrame::OnHotKey(UINT id, UINT, UINT)
 {
@@ -461,10 +503,10 @@ void CMainFrame::Sim_PostLine(LPCWSTR s)
     auto p = new CString(s);
     PostMessage(WM_APP_SERIAL_LINE, 0, (LPARAM)p);
 
-    // ===== Docにも送ってピルを更新 =====
+    // Doc にも送ってビュー更新
     if (auto* v = DYNAMIC_DOWNCAST(CPE250925View, GetActiveView())) {
         if (auto* doc = v->GetDocument()) {
-            CStringA a(s);                  
+            CStringA a(s);
             doc->OnSerialLine(std::string(a));
         }
     }
@@ -587,8 +629,6 @@ LRESULT CMainFrame::OnAppendLog(WPARAM wParam, LPARAM lParam)
 
     return 0;
 }
-
-
 
 // --- 終了 ---
 void CMainFrame::OnDestroy()

@@ -2,10 +2,17 @@
 //
 #pragma once
 
+#include <afxwin.h>
+#include <afxext.h>
+
+// これらはメンバを by-value で持つため完全型が必要（＝ここで include）
 #include "FileView.h"
 #include "ClassView.h"
 #include "OutputWnd.h"
 #include "PropertiesWnd.h"
+#include "SerialPane.h"
+
+// 実機通信用ラッパ（こちらも by-value で持つ）
 #include "motion_csv/ArduinoComm_CSV.h"  // CSV通信ラッパ
 
 class CMainFrame : public CFrameWndEx
@@ -41,13 +48,15 @@ public: // ★ Motion CSV 追加（状態・音声関連）
     void   Sim_PostLine(LPCWSTR s);        // 受信の擬似注入
     void   Sim_ToggleStatusTimer();        // 擬似STATUSのトグル
 
-public: // オーバーライド
+    // オーバーライド
+public:
     virtual BOOL PreCreateWindow(CREATESTRUCT& cs);
     virtual BOOL LoadFrame(UINT nIDResource, DWORD dwDefaultStyle = WS_OVERLAPPEDWINDOW | FWS_ADDTOTITLE,
         CWnd* pParentWnd = nullptr, CCreateContext* pContext = nullptr);
-    virtual BOOL PreTranslateMessage(MSG* pMsg) override;   // ← ここに一本化
+    virtual BOOL PreTranslateMessage(MSG* pMsg) override;
 
-public: // 実装
+    // 実装
+public:
     virtual ~CMainFrame();
 #ifdef _DEBUG
     virtual void AssertValid() const;
@@ -64,17 +73,20 @@ protected:  // コントロール バー用メンバー
     COutputWnd        m_wndOutput;
     CPropertiesWnd    m_wndProperties;
 
+    // ★ Serialペイン（左側にドッキング）
+    CSerialPane       m_wndSerial;
+
 protected: // メッセージ割り当て関数
-    afx_msg int  OnCreate(LPCREATESTRUCT lpCreateStruct);
-    afx_msg void OnViewCustomize();
+    afx_msg int     OnCreate(LPCREATESTRUCT lpCreateStruct);
+    afx_msg void    OnViewCustomize();
     afx_msg LRESULT OnToolbarCreateNew(WPARAM wp, LPARAM lp);
-    afx_msg void OnApplicationLook(UINT id);
-    afx_msg void OnUpdateApplicationLook(CCmdUI* pCmdUI);
-    afx_msg void OnSettingChange(UINT uFlags, LPCTSTR lpszSection);
+    afx_msg void    OnApplicationLook(UINT id);
+    afx_msg void    OnUpdateApplicationLook(CCmdUI* pCmdUI);
+    afx_msg void    OnSettingChange(UINT uFlags, LPCTSTR lpszSection);
 
     // ホットキー・タイマ（Ctrl+L / 擬似STATUS）
-    afx_msg void OnHotKey(UINT nHotKeyId, UINT nKey1, UINT nKey2);
-    afx_msg void OnTimer(UINT_PTR nIDEvent);
+    afx_msg void    OnHotKey(UINT nHotKeyId, UINT nKey1, UINT nKey2);
+    afx_msg void    OnTimer(UINT_PTR nIDEvent);
 
     // ★ Motion CSV 追加（ハンドラ）
     afx_msg LRESULT OnSerialLine(WPARAM, LPARAM);
@@ -90,15 +102,14 @@ protected: // メッセージ割り当て関数
     afx_msg void    OnToggleMute();
     afx_msg void    OnDestroy();   // 終了時にClose
 
-    // ★ 追加：色付きログ受信
+    // ★ 追加：色付きログ受信（OutputWnd 経由）
     afx_msg LRESULT OnAppendLog(WPARAM wParam, LPARAM lParam);
 
     DECLARE_MESSAGE_MAP()
 
+    // 内部ヘルパ
     BOOL CreateDockingWindows();
     void SetDockingWindowIcons(BOOL bHiColorIcons);
-
-    // ★ ヘルパ
     void PlayWavIf(const CString& path);
     void UpdateStatusBar();
     bool ParseStatusLine(const CString& line);

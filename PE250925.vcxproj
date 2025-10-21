@@ -193,6 +193,8 @@
   <ItemGroup>
     <ClInclude Include="CaptureThread.h" />
     <ClInclude Include="ClassView.h" />
+    <ClInclude Include="CsvOps.h" />
+    <ClInclude Include="CsvSim.h" />
     <ClInclude Include="FileView.h" />
     <ClInclude Include="framework.h" />
     <ClInclude Include="MainFrm.h" />
@@ -206,7 +208,10 @@
     <ClInclude Include="PE250925View.h" />
     <ClInclude Include="PropertiesWnd.h" />
     <ClInclude Include="Resource.h" />
+    <ClInclude Include="SerialLineClient_stub.h" />
     <ClInclude Include="SerialLogHelper.h" />
+    <ClInclude Include="SerialPane.h" />
+    <ClInclude Include="SimpleSerialStub.h" />
     <ClInclude Include="StatusDefs.h" />
     <ClInclude Include="targetver.h" />
     <ClInclude Include="ViewTree.h" />
@@ -214,6 +219,7 @@
   <ItemGroup>
     <ClCompile Include="CaptureThread.cpp" />
     <ClCompile Include="ClassView.cpp" />
+    <ClCompile Include="CsvSim.cpp" />
     <ClCompile Include="FileView.cpp" />
     <ClCompile Include="MainFrm.cpp" />
     <ClCompile Include="motion_csv\ArduinoComm_CSV.cpp" />
@@ -229,6 +235,7 @@
     <ClCompile Include="PE250925Doc.cpp" />
     <ClCompile Include="PE250925View.cpp" />
     <ClCompile Include="PropertiesWnd.cpp" />
+    <ClCompile Include="SerialPane.cpp" />
     <ClCompile Include="ViewTree.cpp" />
   </ItemGroup>
   <ItemGroup>
