@@ -13,7 +13,7 @@
 #include "SerialPane.h"
 
 // 実機通信用ラッパ（こちらも by-value で持つ）
-#include "motion_csv/ArduinoComm_CSV.h"  // CSV通信ラッパ
+#include "motion/ArduinoComm_CSV.h"  // CSV通信ラッパ
 
 class CMainFrame : public CFrameWndEx
 {

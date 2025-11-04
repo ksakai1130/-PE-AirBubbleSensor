@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 #include <string>
 #include <functional>
 
@@ -11,11 +11,11 @@ public:
     bool isOpen() const { return m_open; }
 
     bool sendLine(const wchar_t* /*line*/) {
-        // À‹@‚ª—ˆ‚½‚çÀ‘•iWriteFile “™j
+        // å®Ÿæ©ŸãŒæ¥ãŸã‚‰å®Ÿè£…ï¼ˆWriteFile ç­‰ï¼‰
         return m_open;
     }
 
-    void setOnLine(OnLine cb) { m_onLine = std::move(cb); } // À‹@óMƒXƒŒƒbƒh‚©‚ç 1s‚²‚Æ‚ÉŒÄ‚Ô
+    void setOnLine(OnLine cb) { m_onLine = std::move(cb); } // å®Ÿæ©Ÿå—ä¿¡ã‚¹ãƒ¬ãƒƒãƒ‰ã‹ã‚‰ 1è¡Œã”ã¨ã«å‘¼ã¶
 private:
     bool  m_open = false;
     OnLine m_onLine;

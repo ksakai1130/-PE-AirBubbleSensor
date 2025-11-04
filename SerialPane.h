@@ -1,11 +1,11 @@
-//SerialPane.h
+ï»¿//SerialPane.h
 #pragma once
 #include <afxwin.h>
 #include <afxext.h>
 #include <afxrich.h>
 #include <string>
 
-#include "SimpleSerialStub.h" // ‹^—‘¤‚Ì‚İ’¼Úˆµ‚¤
+#include "SimpleSerialStub.h" // ç–‘ä¼¼å´ã®ã¿ç›´æ¥æ‰±ã†
 
 class CSerialPane : public CDockablePane {
     DECLARE_DYNAMIC(CSerialPane)
@@ -31,12 +31,12 @@ protected:
 
 private:
     // UI
-    CRichEditCtrl m_output; // ƒƒO
-    CEdit         m_cmd;    // “ü—Í
+    CRichEditCtrl m_output; // ãƒ­ã‚°
+    CEdit         m_cmd;    // å…¥åŠ›
     CButton       m_btnSend;
     CButton       m_chkSim;
 
-    // ‹^—À‘ÌiÀ‹@‚Í MainFrame::m_comm ‚ÉˆÏ÷j
+    // ç–‘ä¼¼å®Ÿä½“ï¼ˆå®Ÿæ©Ÿã¯ MainFrame::m_comm ã«å§”è­²ï¼‰
     SimpleSerialStub m_stub;
     bool             m_simMode = false;
 };

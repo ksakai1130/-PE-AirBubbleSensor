@@ -1,13 +1,13 @@
-#pragma once
+ï»¿#pragma once
 #include <functional>
 #include <string>
 
 struct CsvOps {
-    std::function<bool(const std::wstring& com, uint32_t baud)> Open; // ƒ|[ƒg‚ğŠJ‚­
-    std::function<void()>  Close;                                     // ƒ|[ƒg‚ğ•Â‚¶‚é
-    std::function<bool(const std::wstring& line)> Send;               // 1s‘—MiLF•s—vj
-    std::function<bool()>  IsOpen;                                    // ŠJ‚¢‚Ä‚¢‚é‚©
-    std::function<void(const std::wstring&)> Log;                     // ƒƒOiUI‚Öj
+    std::function<bool(const std::wstring& com, uint32_t baud)> Open; // ãƒãƒ¼ãƒˆã‚’é–‹ã
+    std::function<void()>  Close;                                     // ãƒãƒ¼ãƒˆã‚’é–‰ã˜ã‚‹
+    std::function<bool(const std::wstring& line)> Send;               // 1è¡Œé€ä¿¡ï¼ˆLFä¸è¦ï¼‰
+    std::function<bool()>  IsOpen;                                    // é–‹ã„ã¦ã„ã‚‹ã‹
+    std::function<void(const std::wstring&)> Log;                     // ãƒ­ã‚°ï¼ˆUIã¸ï¼‰
 
     template<class TSim>
     void UseSim(TSim* sim) {
@@ -30,7 +30,7 @@ struct CsvOps {
         Open = [ser](const std::wstring& com, uint32_t baud) { return ser->open(com, baud); };
         Close = [ser]() { ser->close(); };
         Send = [ser](const std::wstring& line) {
-            std::wstring s = line; s += L"\n";  // d—lFLFI’[
+            std::wstring s = line; s += L"\n";  // ä»•æ§˜ï¼šLFçµ‚ç«¯
             return ser->sendLine(s.c_str());
             };
         IsOpen = [ser]() { return ser->isOpen(); };

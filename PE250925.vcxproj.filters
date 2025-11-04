@@ -13,8 +13,11 @@
       <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
       <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;gif;jpg;jpeg;jpe;resx;tiff;tif;png;wav;mfcribbon-ms</Extensions>
     </Filter>
-    <Filter Include="motion_csv">
-      <UniqueIdentifier>{b1d7cfcb-a0be-4846-8028-4e66188ed152}</UniqueIdentifier>
+    <Filter Include="vision">
+      <UniqueIdentifier>{749a4874-2ba3-4457-adc3-5c2245bf3eae}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="motion">
+      <UniqueIdentifier>{664809ec-37a9-4f3e-b072-c92c09149fc5}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
@@ -60,15 +63,6 @@
     <ClInclude Include="CaptureThread.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
-    <ClInclude Include="motion_csv\ArduinoComm_CSV.h">
-      <Filter>motion_csv</Filter>
-    </ClInclude>
-    <ClInclude Include="motion_csv\status_parser_csv.h">
-      <Filter>motion_csv</Filter>
-    </ClInclude>
-    <ClInclude Include="MotionMessages.h">
-      <Filter>motion_csv</Filter>
-    </ClInclude>
     <ClInclude Include="StatusDefs.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
@@ -89,6 +83,27 @@
     </ClInclude>
     <ClInclude Include="SimpleSerialStub.h">
       <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="pe_master.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="vision\InspectionResult.h">
+      <Filter>vision</Filter>
+    </ClInclude>
+    <ClInclude Include="vision\InspectAurora.h">
+      <Filter>vision</Filter>
+    </ClInclude>
+    <ClInclude Include="vision\CaptureEbusJAI.h">
+      <Filter>vision</Filter>
+    </ClInclude>
+    <ClInclude Include="motion\ArduinoComm_CSV.h">
+      <Filter>motion</Filter>
+    </ClInclude>
+    <ClInclude Include="motion\GridProgram.h">
+      <Filter>motion</Filter>
+    </ClInclude>
+    <ClInclude Include="motion\status_parser_csv.h">
+      <Filter>motion</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
@@ -125,14 +140,23 @@
     <ClCompile Include="CaptureThread.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
-    <ClCompile Include="motion_csv\ArduinoComm_CSV.cpp">
-      <Filter>motion_csv</Filter>
-    </ClCompile>
     <ClCompile Include="CsvSim.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
     <ClCompile Include="SerialPane.cpp">
       <Filter>ソース ファイル</Filter>
+    </ClCompile>
+    <ClCompile Include="pe_master.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
+    <ClCompile Include="vision\CaptureEbusJAI.cpp">
+      <Filter>vision</Filter>
+    </ClCompile>
+    <ClCompile Include="motion\ArduinoComm_CSV.cpp">
+      <Filter>motion</Filter>
+    </ClCompile>
+    <ClCompile Include="motion\GridProgram.cpp">
+      <Filter>motion</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -220,9 +244,6 @@
   <ItemGroup>
     <None Include="res\PE250925.rc2">
       <Filter>リソース ファイル</Filter>
-    </None>
-    <None Include="pc_serial_csv_v1_1.cpp">
-      <Filter>motion_csv</Filter>
     </None>
   </ItemGroup>
 </Project>

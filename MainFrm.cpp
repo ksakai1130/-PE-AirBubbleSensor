@@ -5,13 +5,20 @@
 #include "framework.h"
 #include "PE250925.h"
 
-#include "motion_csv/ArduinoComm_CSV.h"
+#include "motion/ArduinoComm_CSV.h"
 #include "SerialLogHelper.h"
 #include "MotionMessages.h"
 
 #include <mmsystem.h>
 #include <filesystem>
 #include <vector>
+#include <string>
+#include <deque>
+#include <mutex>
+#include <condition_variable>
+#include <atomic>
+#include <thread>
+
 #pragma comment(lib, "winmm.lib")
 
 #include "PE250925View.h"
@@ -23,6 +30,11 @@
 #ifdef _DEBUG
 #define new DEBUG_NEW
 #endif
+
+// ====== Aurora/Camera/Grid 追加ヘッダ ======
+#include "motion/GridProgram.h"
+#include "vision/CaptureEbusJAI.h"
+#include "vision/InspectAurora.h"
 
 // ====== ヘルパ（EXE直下 VOICEVOX/ のWAVを使う） ======
 static CString GetExeDir()
@@ -49,6 +61,30 @@ static std::vector<CString> SplitCSV(const CString& s)
     }
     for (auto& t : out) t.Trim();
     return out;
+}
+
+// ---- 非同期ランの前方宣言（この翻訳単位に1回だけ）----
+static bool ParseAndDispatchCsv(CMainFrame* self, const std::wstring& line);
+static void StartInspectionRun(CMainFrame* self);
+static void StopInspectionRun();
+// ★ 送信ログ用（StartInspectionRun から呼ぶため前方宣言が必要）
+static void PostColoredLog(CMainFrame* self, COLORREF col, const CString& msg);
+
+// ====== 無名名前空間（非同期検査ランの共有資源） ======
+namespace {
+    std::atomic<bool> g_isRunning{ false };
+    std::atomic<bool> g_stop{ false };
+
+    CaptureEbusJAI g_cap;        // eBUS + JAI（GOX-2402M-PGE）
+    AuroraInspect  g_ins;        // AIL 検査（スタブ→実装に差し替え）
+
+    struct FrameItem { ImageGray img; int col = 0; int row = 0; std::wstring tag; };
+    std::deque<FrameItem> g_q;         // 検査キュー
+    std::mutex g_mx;
+    std::condition_variable g_cv;
+
+    std::thread g_threadRun;           // 走査スレッド
+    std::thread g_threadInspect;       // 検査スレッド
 }
 
 // CMainFrame
@@ -141,7 +177,7 @@ int CMainFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
         TRACE0("ステータスバー作成失敗\n");
         return -1;
     }
-    // 左ペインを伸縮にして初期テキストを入れておく（任意）
+    // 左ペインを伸縮にして初期テキストを入れておく
     m_wndStatusBar.SetPaneInfo(0, ID_SEPARATOR, SBPS_STRETCH, 0);
     m_wndStatusBar.SetPaneInfo(1, ID_SEPARATOR, 0, 0);
     m_wndStatusBar.SetPaneText(0, L"Ready");
@@ -335,21 +371,41 @@ LRESULT CMainFrame::OnSerialLine(WPARAM, LPARAM lp)
         }
     }
 
+    // STATUSは先に反映
     if (ParseStatusLine(line)) { SetMessageText(line); return 0; }
 
-    // イベント系
-    if (line == L"EVENT,MODE,RUN") { PlayWavIf(m_wavRun);      SetMessageText(line); return 0; }
-    if (line == L"EVENT,ESTOP") { PlayWavIf(m_wavEstop);    SetMessageText(line); return 0; }
+    // --- ここからイベント系（UIが音も担当）---
+    // 優先度: ESTOP > ERR > RUN > COMPLETE
+    if (line == L"ESTOP" || line == L"EVENT,ESTOP") {
+        PlayWavIf(m_wavEstop);                  // 🔊 非常停止
+        SetMessageText(line);
+        StopInspectionRun();                    // ★ 非同期検査停止
+        return 0;
+    }
+    if (line.Left(4) == L"ERR,") {
+        PlayWavIf(m_wavErr);                    // 🔊 異常
+        SetMessageText(line);
+        return 0;
+    }
+    if (line == L"EVENT,MODE,RUN") {
+        PlayWavIf(m_wavRun);                    // 🔊 運転を開始します！
+        SetMessageText(line);
+        StartInspectionRun(this);               // ★ 非同期検査開始
+        return 0;
+    }
+    if (line == L"DONE,COMPLETE") {
+        PlayWavIf(m_wavComplete);               // 🔊 検査が終了しました
+        SetMessageText(line);
+        return 0;
+    }
+
+    // ボタン
     if (line == L"EVENT,BTN,HOME" || line == L"EVENT,HOME_BTN") {
         m_comm.AsyncHome(); SetMessageText(L"HOMEボタン検出 → HOME送信"); return 0;
     }
     if (line == L"EVENT,BTN,START") {
         m_comm.AsyncModeRun(); SetMessageText(L"STARTボタン検出 → MODE,RUN送信"); return 0;
     }
-
-    // エラー/完了
-    if (line.Left(4) == L"ERR,") { PlayWavIf(m_wavErr);      SetMessageText(line); return 0; }
-    if (line == L"DONE,COMPLETE") { PlayWavIf(m_wavComplete); SetMessageText(line); return 0; }
 
     SetMessageText(line);
     return 0;
@@ -405,12 +461,12 @@ bool CMainFrame::ParseStatusLine(const CString& line)
     if (line.Left(7) != L"STATUS,") return false;
     CString v;
     if (FindKV(line, L"STATE", v)) m_state = _wtoi(v);
-    if (FindKV(line, L"MODE", v)) m_mode = v;
-    if (FindKV(line, L"ERR", v)) m_err = _wtoi(v);
-    if (FindKV(line, L"X", v)) m_x = _wtof(v);
-    if (FindKV(line, L"Y", v)) m_y = _wtof(v);
-    if (FindKV(line, L"PALLET", v)) m_pallet = _wtoi(v);
-    if (FindKV(line, L"WORK", v)) m_work = _wtoi(v);
+    if (FindKV(line, L"MODE", v))  m_mode = v;
+    if (FindKV(line, L"ERR", v))   m_err = _wtoi(v);
+    if (FindKV(line, L"X", v))     m_x = _wtof(v);
+    if (FindKV(line, L"Y", v))     m_y = _wtof(v);
+    if (FindKV(line, L"PALLET", v))m_pallet = _wtoi(v);
+    if (FindKV(line, L"WORK", v))  m_work = _wtoi(v);
     UpdateStatusBar();
     return true;
 }
@@ -428,7 +484,6 @@ void CMainFrame::ShowCmdEdit(BOOL on)
             ScreenToClient(&rcSB);
         }
         else {
-            // フォールバック：下端にいる想定で配置
             rcSB = CRect(0, rcClient.bottom, rcClient.right, rcClient.bottom);
         }
 
@@ -438,15 +493,14 @@ void CMainFrame::ShowCmdEdit(BOOL on)
         m_cmdEdit.SetWindowText(L"");
         m_cmdEdit.BringWindowToTop();
         m_cmdEdit.SetFocus();
-        SetMessageText(L"[CMD] Enterで送信。例: HOME / MODE,RUN / RESET / STOP / MOVE_ABS,X,100 / "
-            L"MOVE2_ABS,100,50 / SIM,STATUS,TOGGLE / SIM,EVENT,ESTOP");
+        SetMessageText(
+            L"[CMD] Enterで送信。例: HOME / MODE,RUN / RESET / STOP / MOVE_ABS,X,100 / "
+            L"MOVE2_ABS,100,50 / SIM,STATUS,TOGGLE / SIM,EVENT,ESTOP / SIM,ESTOP");
     }
     else {
         m_cmdEdit.ShowWindow(SW_HIDE);
     }
 }
-
-
 
 void CMainFrame::OnHotKey(UINT id, UINT, UINT)
 {
@@ -548,6 +602,7 @@ LRESULT CMainFrame::OnToolbarCreateNew(WPARAM wp, LPARAM lp)
     LRESULT r = CFrameWndEx::OnToolbarCreateNew(wp, lp); if (r == 0) return 0;
     CMFCToolBar* pTB = (CMFCToolBar*)r; ASSERT_VALID(pTB);
     CString s; BOOL b = s.LoadString(IDS_TOOLBAR_CUSTOMIZE); ASSERT(b);
+    (void)b;
     pTB->EnableCustomizeButton(TRUE, ID_VIEW_CUSTOMIZE, s); return r;
 }
 void CMainFrame::OnApplicationLook(UINT id)
@@ -599,6 +654,7 @@ BOOL CMainFrame::LoadFrame(UINT nIDResource, DWORD dwDefaultStyle, CWnd* pParent
 {
     if (!CFrameWndEx::LoadFrame(nIDResource, dwDefaultStyle, pParentWnd, pContext)) return FALSE;
     CString s; BOOL b = s.LoadString(IDS_TOOLBAR_CUSTOMIZE); ASSERT(b);
+    (void)b;
     for (int i = 0; i < iMaxUserToolbars; ++i) if (CMFCToolBar* t = GetUserToolBarByIndex(i))
         t->EnableCustomizeButton(TRUE, ID_VIEW_CUSTOMIZE, s);
     return TRUE;
@@ -621,11 +677,7 @@ LRESULT CMainFrame::OnAppendLog(WPARAM wParam, LPARAM lParam)
     m_wndStatusBar.SetPaneText(0, msg);
 
     // 2) Output ペインの Serial タブへ色付きで追記（公開API）
-    //    タグはとりあえず "LOG" にしています。必要なら "TX"/"RX" 等に変更可。
     m_wndOutput.SerialLog(_T("LOG"), msg, col);
-
-    // 3) 既存の Build/Debug/Find タブへも入れたい場合は公開API AddString を使う
-    // m_wndOutput.AddString(1, msg); // 例: Debug タブ(1)へもテキストだけ追記
 
     return 0;
 }
@@ -634,6 +686,128 @@ LRESULT CMainFrame::OnAppendLog(WPARAM wParam, LPARAM lParam)
 void CMainFrame::OnDestroy()
 {
     CFrameWndEx::OnDestroy();
+    StopInspectionRun();               // ★ スレッド合流＆カメラ停止
     UnregisterHotKey(m_hWnd, 7);
     m_comm.Close();
+}
+
+// ================= 非同期検査ランの実装 =================
+static bool ParseAndDispatchCsv(CMainFrame* self, const std::wstring& line)
+{
+    // 今回使うのは MOVE2_ABS,x,y のみ（必要ならHOME/STOP等も対応）
+    // 書式: MOVE2_ABS,<x>,<y>
+    if (line.rfind(L"MOVE2_ABS", 0) == 0) {
+        // 簡易CSV分割
+        std::vector<std::wstring> tok; tok.reserve(3);
+        size_t pos = 0;
+        while (pos <= line.size()) {
+            size_t comma = line.find(L',', pos);
+            if (comma == std::wstring::npos) { tok.emplace_back(line.substr(pos)); break; }
+            tok.emplace_back(line.substr(pos, comma - pos)); pos = comma + 1;
+        }
+        if (tok.size() >= 3) {
+            double x = _wtof(tok[1].c_str());
+            double y = _wtof(tok[2].c_str());
+            self->m_comm.AsyncMove2(x, y);
+            return true;
+        }
+    }
+    return false;
+}
+
+static void InspectorThreadProc()
+{
+    while (!g_stop) {
+        FrameItem item;
+        {
+            std::unique_lock<std::mutex> lk(g_mx);
+            g_cv.wait(lk, [] { return g_stop || !g_q.empty(); });
+            if (g_stop && g_q.empty()) break;
+            item = std::move(g_q.front()); g_q.pop_front();
+        }
+        // AIL 検査（UIは触らない）
+        if (item.tag == L"QR") {
+            auto r = g_ins.inspectQR_Mono8(item.img.data.data(), item.img.width, item.img.height, item.img.stride);
+            (void)r;
+        }
+        else {
+            auto r = g_ins.inspectSensor_Mono8(item.img.data.data(), item.img.width, item.img.height, item.img.stride, item.col, item.row);
+            (void)r;
+        }
+    }
+}
+
+static InspectionResult CaptureAndQueue(int col, int row, const wchar_t* tag)
+{
+    ImageGray img;
+    if (!g_cap.grab(img, 1200)) {
+        return { false, 0.0, L"capture timeout" };
+    }
+    {
+        std::unique_lock<std::mutex> lk(g_mx);
+        constexpr size_t MAX_Q = 60;
+        if (g_q.size() >= MAX_Q) g_q.pop_front();
+        g_q.push_back(FrameItem{ std::move(img), col, row, tag });
+    }
+    g_cv.notify_one();
+    return { true, 0.0, L"queued" };
+}
+
+static void StartInspectionRun(CMainFrame* self)
+{
+    if (g_isRunning.exchange(true)) return; // 二重起動防止
+    g_stop = false;
+
+    // 1) カメラ初期化（IP/露光は環境値に合わせて）
+    if (!g_cap.init(L"172.16.180.230", /*exposure_us*/ 8000.0, /*gain_db*/ 0.0, /*buffers*/ 20)) {
+        self->SetMessageText(L"[ERR] Camera init failed");
+        g_isRunning = false; return;
+    }
+
+    // 2) 検査スレッド
+    g_threadInspect = std::thread(&InspectorThreadProc);
+
+    // 3) 走査スレッド（移動→待機→撮影→即キュー→次へ）
+    g_threadRun = std::thread([self] {
+        RunGridProgram(
+            // 送信：CSVを解釈して既存の m_comm API を叩く + 送信ログ
+            [self](const std::wstring& csv) {
+                // 送信ログ（青系）
+                CString msg(csv.c_str());
+                PostColoredLog(self, RGB(64, 128, 255), msg);
+
+                if (!ParseAndDispatchCsv(self, csv)) {
+                    // 未対応CSVは警告ログ（オレンジ系）
+                    CString warn; warn.Format(L"[WARN] Unsupported CSV: %s", csv.c_str());
+                    self->SetMessageText(warn);
+                    PostColoredLog(self, RGB(255, 160, 64), warn);
+                }
+            },
+
+            // 撮影: 受け取ったら即キュー投入（検査は別スレッド）
+            [](int col, int row, const wchar_t* tag)->InspectionResult {
+                return CaptureAndQueue(col, row, tag);
+            }
+        );
+        // 走査終了 → 残件処理して止める
+        g_stop = true; g_cv.notify_all();
+        });
+}
+
+static void StopInspectionRun()
+{
+    if (!g_isRunning.exchange(false)) return;
+    g_stop = true; g_cv.notify_all();
+
+    if (g_threadRun.joinable())     g_threadRun.join();
+    if (g_threadInspect.joinable()) g_threadInspect.join();
+
+    g_cap.shutdown();
+}
+
+// 色付きログを Output ペインへポストする共通関数
+static void PostColoredLog(CMainFrame* self, COLORREF col, const CString& msg)
+{
+    auto* p = new CString(msg);
+    self->PostMessage(WM_APP_APPEND_LOG, (WPARAM)col, (LPARAM)p);
 }

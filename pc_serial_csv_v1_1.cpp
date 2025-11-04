@@ -1,11 +1,11 @@
-#include "pch.h"
+ï»¿#include "pch.h"
 /*
   PC template for CSV Protocol (MFC/Win32 friendly), v1.1
   - Commands per spec: HOME / MOVE_ABS,X,<mm> / MOVE_ABS,Y,<mm> / MOVE2_ABS,<x>,<y> / STOP / RESET / MODE,RUN|STOP / GET,STATUS
   - Responses: DONE,* / OK / ERR,* / EVENT,* / STATUS,...
 */
 
-#ifndef NOMINMAX              // šŒx(C4005)‰ñ”ğ
+#ifndef NOMINMAX              // â˜…è­¦å‘Š(C4005)å›é¿
 #define NOMINMAX
 #endif
 #include <windows.h>
@@ -22,7 +22,7 @@
 #include <cstdint>
 #include <algorithm>
 
-// ===== ’áƒŒƒxƒ‹EƒVƒŠƒAƒ‹ƒNƒ‰ƒCƒAƒ“ƒg =====
+// ===== ä½ãƒ¬ãƒ™ãƒ«ãƒ»ã‚·ãƒªã‚¢ãƒ«ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆ =====
 class SerialLineClient {
 public:
     using OnLine = std::function<void(const std::string&)>;
@@ -270,7 +270,7 @@ void SerialLineClient::rxLoop() {
     }
 }
 
-// ===== Arduino CSV ƒ‰ƒbƒp =====
+// ===== Arduino CSV ãƒ©ãƒƒãƒ‘ =====
 struct ArduinoCsvClient {
     SerialLineClient& s;
     using ms = std::chrono::milliseconds;

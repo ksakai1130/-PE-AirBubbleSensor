@@ -1,13 +1,13 @@
-// StatusDefs.h
+ï»¿// StatusDefs.h
 #pragma once
 
-// ‰æ–ÊEDocEóM‚Ì‹¤’ÊRunStatus
+// ç”»é¢ãƒ»Docãƒ»å—ä¿¡ã®å…±é€šRunStatus
 enum class RunStatus
 {
-    Standby,   // ‘Ò‹@
-    Ready,     // €”õŠ®—¹
-    Running,   // ‰^“]’†
-    Done,      // ŒŸ¸I—¹
-    Abnormal,  // ˆÙí
-    EStop      // ”ñí’â~
+    Standby,   // å¾…æ©Ÿ
+    Ready,     // æº–å‚™å®Œäº†
+    Running,   // é‹è»¢ä¸­
+    Done,      // æ¤œæŸ»çµ‚äº†
+    Abnormal,  // ç•°å¸¸
+    EStop      // éå¸¸åœæ­¢
 };

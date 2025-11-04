@@ -1,4 +1,4 @@
-#include "pch.h" // Ç‹ÇΩÇÕ "stdafx.h"
+Ôªø#include "pch.h" // „Åæ„Åü„ÅØ "stdafx.h"
 #include "CsvSim.h"
 #include <cwctype>
 #include <chrono>
@@ -93,7 +93,7 @@ void CsvSim::HandleCsv(const wchar_t* line) {
     std::wstring s = trimws(line);
     if (s.empty()) return;
 
-    // ëóêMï\é¶ÅiTXÅj
+    // ÈÄÅ‰ø°Ë°®Á§∫ÔºàTXÔºâ
     {
         std::wstring tx = L"<< >> ";
         tx += s;
@@ -145,7 +145,7 @@ void CsvSim::HandleCsv(const wchar_t* line) {
     }
 
     if (cmd == L"STOP") {
-        ClearJobs(); m_state = State::IDLE; Recv(L"<< OK"); ReplyStatus(); return; // STOPÇÕñ≥âπ
+        ClearJobs(); m_state = State::IDLE; Recv(L"<< OK"); ReplyStatus(); return; // STOP„ÅØÁÑ°Èü≥
     }
 
     if (cmd == L"RESET") {

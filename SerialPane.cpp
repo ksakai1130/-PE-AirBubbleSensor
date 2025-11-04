@@ -1,4 +1,4 @@
-//SerialPane.cpp
+ï»¿//SerialPane.cpp
 #include "pch.h"
 #include "SerialPane.h"
 #include "MainFrm.h"
@@ -39,10 +39,10 @@ int CSerialPane::OnCreate(LPCREATESTRUCT lpCreateStruct)
     CRect rc(0, 0, 0, 0);
     if (!m_output.Create(outStyle, rc, this, IDC_SERIAL_OUTPUT)) return -1;
     if (!m_cmd.Create(cmdStyle, rc, this, IDC_SERIAL_CMD))       return -1;
-    if (!m_btnSend.Create(L"‘—M", btnStyle, rc, this, IDC_SERIAL_SEND)) return -1;
-    if (!m_chkSim.Create(L"SIM(‹^—)", chkStyle, rc, this, IDC_SERIAL_SIM)) return -1;
+    if (!m_btnSend.Create(L"é€ä¿¡", btnStyle, rc, this, IDC_SERIAL_SEND)) return -1;
+    if (!m_chkSim.Create(L"SIM(ç–‘ä¼¼)", chkStyle, rc, this, IDC_SERIAL_SIM)) return -1;
 
-    // Šù’èƒtƒHƒ“ƒg
+    // æ—¢å®šãƒ•ã‚©ãƒ³ãƒˆ
     HFONT hGui = (HFONT)::GetStockObject(DEFAULT_GUI_FONT);
     if (hGui) {
         m_output.SendMessage(WM_SETFONT, (WPARAM)hGui, FALSE);
@@ -51,18 +51,18 @@ int CSerialPane::OnCreate(LPCREATESTRUCT lpCreateStruct)
         m_chkSim.SendMessage(WM_SETFONT, (WPARAM)hGui, FALSE);
     }
 
-    // ‹^—óM‚ÍƒGƒR[ƒoƒbƒN
+    // ç–‘ä¼¼å—ä¿¡ã¯ã‚¨ã‚³ãƒ¼ãƒãƒƒã‚¯
     m_stub.setOnLine([this](const std::wstring& ln) {
         AppendLog(L"<< " + ln);
         });
 
-    // Šù’è‚Í Arduino(À‹@) ƒ‚[ƒh
+    // æ—¢å®šã¯ Arduino(å®Ÿæ©Ÿ) ãƒ¢ãƒ¼ãƒ‰
     m_chkSim.SetCheck(BST_UNCHECKED);
     SetSimMode(false);
 
-    AppendLog(L"<< Ctrl+L ‚Åã•”ƒRƒ}ƒ“ƒh—“‚Ì•\¦Ø‘Ö‰ÂB‚±‚±‚Íê—p‚ÌŠÈˆÕƒvƒƒ“ƒvƒg‚Å‚·B");
-    AppendLog(L"<< À‹@: ‚»‚Ì‚Ü‚ÜƒRƒ}ƒ“ƒh‘—Mi—á: MODE,RUN / GET,STATUS / HOMEj");
-    AppendLog(L"<< ‹^—: SIM,` Œ`®‚Å‘—Mi—á: SIM,STATUS,TOGGLE / SIM,EVENT,ESTOPj");
+    AppendLog(L"<< Ctrl+L ã§ä¸Šéƒ¨ã‚³ãƒãƒ³ãƒ‰æ¬„ã®è¡¨ç¤ºåˆ‡æ›¿å¯ã€‚ã“ã“ã¯å°‚ç”¨ã®ç°¡æ˜“ãƒ—ãƒ­ãƒ³ãƒ—ãƒˆã§ã™ã€‚");
+    AppendLog(L"<< å®Ÿæ©Ÿ: ãã®ã¾ã¾ã‚³ãƒãƒ³ãƒ‰é€ä¿¡ï¼ˆä¾‹: MODE,RUN / GET,STATUS / HOMEï¼‰");
+    AppendLog(L"<< ç–‘ä¼¼: SIM,ï½ å½¢å¼ã§é€ä¿¡ï¼ˆä¾‹: SIM,STATUS,TOGGLE / SIM,EVENT,ESTOPï¼‰");
 
     return 0;
 }
@@ -118,10 +118,10 @@ void CSerialPane::SetSimMode(bool on)
 {
     m_simMode = on;
     if (on) {
-        AppendLog(L"<< SIM MODE: À‹@‚Ö‚Í‘—M‚µ‚Ü‚¹‚ñBSIM,` ‚© GET,STATUS ‚ğg‚Á‚Ä‚­‚¾‚³‚¢B");
+        AppendLog(L"<< SIM MODE: å®Ÿæ©Ÿã¸ã¯é€ä¿¡ã—ã¾ã›ã‚“ã€‚SIM,ï½ ã‹ GET,STATUS ã‚’ä½¿ã£ã¦ãã ã•ã„ã€‚");
     }
     else {
-        AppendLog(L"<< ARDUINO MODE: À‹@‚Ö‘—M‚µ‚Ü‚·B");
+        AppendLog(L"<< ARDUINO MODE: å®Ÿæ©Ÿã¸é€ä¿¡ã—ã¾ã™ã€‚");
     }
 }
 
@@ -143,17 +143,17 @@ void CSerialPane::OnSend()
 
     AppendLog(L">> " + std::wstring(s));
 
-    // ƒƒCƒ“ƒtƒŒ[ƒ€æ“¾
+    // ãƒ¡ã‚¤ãƒ³ãƒ•ãƒ¬ãƒ¼ãƒ å–å¾—
     auto* pMF = DYNAMIC_DOWNCAST(CMainFrame, AfxGetMainWnd());
 
     if (m_simMode) {
-        // ‹^—FŠî–{‚Í SIM,` ‚ğ‚»‚Ì‚Ü‚Ü MainFrame ‚Ì Exec ‚ÖiÀ‹@‚É‚Í”ò‚Î‚È‚¢j
-        //       GET,STATUS ‚Í MainFrame ‘¤‚Å‹^—‰“š‚É‚µ‚Ä‚¢‚é‚Ì‚Å‚»‚Ì‚Ü‚ÜOK
+        // ç–‘ä¼¼ï¼šåŸºæœ¬ã¯ SIM,ï½ ã‚’ãã®ã¾ã¾ MainFrame ã® Exec ã¸ï¼ˆå®Ÿæ©Ÿã«ã¯é£›ã°ãªã„ï¼‰
+        //       GET,STATUS ã¯ MainFrame å´ã§ç–‘ä¼¼å¿œç­”ã«ã—ã¦ã„ã‚‹ã®ã§ãã®ã¾ã¾OK
         if (pMF) pMF->ExecCommandLine(s);
-        else     m_stub.sendLine(s); // ”O‚Ì‚½‚ßƒ[ƒJƒ‹ƒGƒR[
+        else     m_stub.sendLine(s); // å¿µã®ãŸã‚ãƒ­ãƒ¼ã‚«ãƒ«ã‚¨ã‚³ãƒ¼
     }
     else {
-        // À‹@FMainFrame ‚ÌÀ‘•‚ÉˆÏ÷im_comm ‚ª‘—Mj
+        // å®Ÿæ©Ÿï¼šMainFrame ã®å®Ÿè£…ã«å§”è­²ï¼ˆm_comm ãŒé€ä¿¡ï¼‰
         if (pMF) pMF->ExecCommandLine(s);
     }
 

@@ -1,7 +1,7 @@
-#pragma once
+ï»¿#pragma once
 #include <windows.h>
 
-// ===== Doc/View/Comm ‘S‘Ì‚Åg‚¤ƒAƒvƒŠ“àƒƒbƒZ[ƒWID‚ğ“ˆê =====
+// ===== Doc/View/Comm å…¨ä½“ã§ä½¿ã†ã‚¢ãƒ—ãƒªå†…ãƒ¡ãƒƒã‚»ãƒ¼ã‚¸IDã‚’çµ±ä¸€ =====
 #ifndef WM_APP_SERIAL_LINE
 #define WM_APP_SERIAL_LINE       (WM_APP + 100)  // WP: len, LP: new CString*(line)
 #endif
@@ -9,18 +9,18 @@
 #define WM_APP_REQ_DONE          (WM_APP + 101)  // WP: token, LP: new CString*("OK"/"ERR,..."/"STATUS,...")
 #endif
 #ifndef WM_APP_STATUS_TICK
-#define WM_APP_STATUS_TICK       (WM_APP + 102)  // È—ª‰Â: üŠúƒXƒe[ƒ^ƒX—p
+#define WM_APP_STATUS_TICK       (WM_APP + 102)  // çœç•¥å¯: å‘¨æœŸã‚¹ãƒ†ãƒ¼ã‚¿ã‚¹ç”¨
 #endif
 #ifndef WM_APP_UPDATE_STATUS_TIME
-#define WM_APP_UPDATE_STATUS_TIME (WM_APP + 110) // Doc¨View: ó‘ÔXViLP‚Í«—ˆŒİŠ·‚Å CString* ‰Âj
+#define WM_APP_UPDATE_STATUS_TIME (WM_APP + 110) // Docâ†’View: çŠ¶æ…‹æ›´æ–°ï¼ˆLPã¯å°†æ¥äº’æ›ã§ CString* å¯ï¼‰
 #endif
 
-// ===== Doc/View ‹¤’Ê‚Åg‚¤g‰^“]ó‘Ôh‚Ì—ñ‹“ =====
+// ===== Doc/View å…±é€šã§ä½¿ã†â€œé‹è»¢çŠ¶æ…‹â€ã®åˆ—æŒ™ =====
 enum class RunStatus {
-    Standby,   // ‘Ò‹@
-    Ready,     // €”õŠ®—¹
-    Running,   // ‰^“]’†
-    Done,      // ŒŸ¸I—¹
-    Abnormal,  // ˆÙí
-    EStop      // ”ñí’â~
+    Standby,   // å¾…æ©Ÿ
+    Ready,     // æº–å‚™å®Œäº†
+    Running,   // é‹è»¢ä¸­
+    Done,      // æ¤œæŸ»çµ‚äº†
+    Abnormal,  // ç•°å¸¸
+    EStop      // éå¸¸åœæ­¢
 };

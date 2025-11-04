@@ -1,12 +1,12 @@
-#pragma once
+ï»¿#pragma once
 #include <windows.h>
 #include <thread>
 #include <string>
 #include <cstdint>
 
-#include "../MotionMessages.h"   // š‚±‚±‚É“ˆê
+#include "../MotionMessages.h"   // â˜…ã“ã“ã«çµ±ä¸€
 
-// ‘O•ûéŒ¾iÀ‘Ì‚Í pc_serial_csv_v1_1.cpp “àj
+// å‰æ–¹å®£è¨€ï¼ˆå®Ÿä½“ã¯ pc_serial_csv_v1_1.cpp å†…ï¼‰
 class SerialLineClient;
 struct ArduinoCsvClient;
 
@@ -18,7 +18,7 @@ public:
     bool Open(const std::wstring& port, uint32_t baud, HWND hNotify);
     void Close();
 
-    // ”ñ“¯Šú—v‹iŠ®—¹ WM_APP_REQ_DONE ‚ğ“Š‚°‚éj
+    // éåŒæœŸè¦æ±‚ï¼ˆå®Œäº†æ™‚ WM_APP_REQ_DONE ã‚’æŠ•ã’ã‚‹ï¼‰
     int AsyncHome();
     int AsyncMoveX(double x);
     int AsyncMoveY(double y);
@@ -27,10 +27,10 @@ public:
     int AsyncReset();
     int AsyncModeRun();
     int AsyncModeStop();
-    int AsyncGetStatus(); // ’P”­ STATUS
-    int AsyncComplete();  // COMPLETE ’Ê’m(OK/ERR‘Ò‚¿)
+    int AsyncGetStatus(); // å˜ç™º STATUS
+    int AsyncComplete();  // COMPLETE é€šçŸ¥(OK/ERRå¾…ã¡)
 
-    // ƒXƒe[ƒ^ƒX‚ÌüŠúƒ|[ƒŠƒ“ƒO
+    // ã‚¹ãƒ†ãƒ¼ã‚¿ã‚¹ã®å‘¨æœŸãƒãƒ¼ãƒªãƒ³ã‚°
     void StartStatusPolling(int intervalMs = 250);
     void StopStatusPolling();
 
@@ -43,8 +43,8 @@ private:
     int launchReq(Fn fn, const wchar_t* tag);
 
 private:
-    SerialLineClient* core_ = nullptr; // Š—L
-    ArduinoCsvClient* cli_ = nullptr; // Š—L
+    SerialLineClient* core_ = nullptr; // æ‰€æœ‰
+    ArduinoCsvClient* cli_ = nullptr; // æ‰€æœ‰
     HWND  hNotify_ = nullptr;
     std::thread pollThread_;
     bool  pollRun_ = false;

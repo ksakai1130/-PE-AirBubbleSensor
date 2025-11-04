@@ -1,22 +1,22 @@
-// SerialLogHelper.h
+ï»¿// SerialLogHelper.h
 #pragma once
 #include <afxwin.h>   // AfxGetMainWnd, CString
 #include <atlstr.h>
 
-// ƒAƒvƒŠ“àƒƒMƒ“ƒO’Ê’miMainFrm ‚ªE‚¦‚ÎF•t‚«•\¦‚ª‰Â”\j
+// ã‚¢ãƒ—ãƒªå†…ãƒ­ã‚®ãƒ³ã‚°é€šçŸ¥ï¼ˆMainFrm ãŒæ‹¾ãˆã°è‰²ä»˜ãè¡¨ç¤ºãŒå¯èƒ½ï¼‰
 #ifndef WM_APP_APPEND_LOG
 #define WM_APP_APPEND_LOG (WM_APP + 210) // WP: COLORREF, LP: new CString*("[TAG] message")
 #endif
 
-// óME‘—M‚È‚Ç‚ÌF‚ÍŒÄ‚Ño‚µ‘¤‚Å©—R‚Éw’è‚Å‚«‚é
-// —á) RX: RGB(60,120,220), TX: RGB(0,150,0), STATUS: RGB(140,90,180) ‚È‚Ç
+// å—ä¿¡ãƒ»é€ä¿¡ãªã©ã®è‰²ã¯å‘¼ã³å‡ºã—å´ã§è‡ªç”±ã«æŒ‡å®šã§ãã‚‹
+// ä¾‹) RX: RGB(60,120,220), TX: RGB(0,150,0), STATUS: RGB(140,90,180) ãªã©
 inline void LogSerial(LPCTSTR tag, const CString& text, COLORREF rgb)
 {
-    // ƒyƒCƒ[ƒhì¬iMainFrm‘¤‚Å delete ‚·‚éj
+    // ãƒšã‚¤ãƒ­ãƒ¼ãƒ‰ä½œæˆï¼ˆMainFrmå´ã§ delete ã™ã‚‹ï¼‰
     CString* payload = new CString;
     payload->Format(_T("[%s] %s"), tag, text.GetString());
 
-    // ƒƒCƒ“ƒEƒBƒ“ƒhƒE‚Ö“Š‚°‚éió‚¯è‚ª‚¢‚È‚¯‚ê‚ÎƒfƒoƒbƒK‚Éo‚µ‚Ä‰ñûj
+    // ãƒ¡ã‚¤ãƒ³ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ã¸æŠ•ã’ã‚‹ï¼ˆå—ã‘æ‰‹ãŒã„ãªã‘ã‚Œã°ãƒ‡ãƒãƒƒã‚¬ã«å‡ºã—ã¦å›åï¼‰
     if (CWnd* main = AfxGetMainWnd())
     {
         ::PostMessage(main->GetSafeHwnd(), WM_APP_APPEND_LOG,
@@ -24,14 +24,14 @@ inline void LogSerial(LPCTSTR tag, const CString& text, COLORREF rgb)
     }
     else
     {
-        // Fallback: ƒfƒoƒbƒKo—ÍiƒŠ[ƒN‰ñ”ğj
+        // Fallback: ãƒ‡ãƒãƒƒã‚¬å‡ºåŠ›ï¼ˆãƒªãƒ¼ã‚¯å›é¿ï¼‰
         CString dbg = *payload + _T("\r\n");
         ::OutputDebugString(dbg);
         delete payload;
     }
 }
 
-// ƒI[ƒo[ƒ[ƒhiconst wchar_t* ‚È‚Ç‚à‹CŒy‚É“n‚¹‚é‚æ‚¤‚Éj
+// ã‚ªãƒ¼ãƒãƒ¼ãƒ­ãƒ¼ãƒ‰ï¼ˆconst wchar_t* ãªã©ã‚‚æ°—è»½ã«æ¸¡ã›ã‚‹ã‚ˆã†ã«ï¼‰
 inline void LogSerial(LPCTSTR tag, LPCWSTR text, COLORREF rgb)
 {
     LogSerial(tag, CString(text), rgb);

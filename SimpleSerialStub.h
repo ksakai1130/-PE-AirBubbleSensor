@@ -1,4 +1,4 @@
-// SimpleSerialStub.h
+ï»¿// SimpleSerialStub.h
 #pragma once
 #include <string>
 #include <functional>
@@ -11,7 +11,7 @@ public:
     void close() { m_open = false; }
     bool isOpen() const { return m_open; }
 
-    // ‘—M‚·‚é‚ÆAóM‚Æ‚µ‚Ä‘¦ƒGƒR[ƒoƒbƒNi‹^—j
+    // é€ä¿¡ã™ã‚‹ã¨ã€å—ä¿¡ã¨ã—ã¦å³ã‚¨ã‚³ãƒ¼ãƒãƒƒã‚¯ï¼ˆç–‘ä¼¼ï¼‰
     bool sendLine(const wchar_t* line) {
         if (m_onLine) m_onLine(std::wstring(line ? line : L""));
         return m_open;

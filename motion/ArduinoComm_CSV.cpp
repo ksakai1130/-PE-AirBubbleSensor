@@ -1,8 +1,8 @@
-// ArduinoComm_CSV.cpp
+ï»¿// ArduinoComm_CSV.cpp
 #include "pch.h"
 #include "ArduinoComm_CSV.h"
-#include "../MotionMessages.h"     // WM_APP_* ’è‹`
-#include "../SerialLogHelper.h"    // F•t‚«ƒƒO
+#include "../MotionMessages.h"     // WM_APP_* å®šç¾©
+#include "../SerialLogHelper.h"    // è‰²ä»˜ããƒ­ã‚°
 #include <atlconv.h>
 #include <atomic>
 #include <chrono>
@@ -12,8 +12,8 @@
 #include <thread>
 #include <vector>
 
-// š ƒRƒAÀ‘•‚ğ“¯ˆêTU‚Éæ‚è‚Şi¦•ÊƒvƒƒWƒFƒNƒg/•ÊTU‚Å‚Íuƒrƒ‹ƒh‚©‚çœŠOv•K{j
-#include "../pc_serial_csv_v1_1.cpp" // © ‚±‚±‚Å‚Ì‚İæ‚è‚Ş
+// â˜… ã‚³ã‚¢å®Ÿè£…ã‚’åŒä¸€TUã«å–ã‚Šè¾¼ã‚€ï¼ˆâ€»åˆ¥ãƒ—ãƒ­ã‚¸ã‚§ã‚¯ãƒˆ/åˆ¥TUã§ã¯ã€Œãƒ“ãƒ«ãƒ‰ã‹ã‚‰é™¤å¤–ã€å¿…é ˆï¼‰
+#include "../pc_serial_csv_v1_1.cpp" // â† ã“ã“ã§ã®ã¿å–ã‚Šè¾¼ã‚€
 
 ArduinoCommCSV::ArduinoCommCSV() {}
 ArduinoCommCSV::~ArduinoCommCSV() { Close(); }
@@ -79,10 +79,10 @@ int ArduinoCommCSV::AsyncGetStatus() {
     return token;
 }
 
-// š‚±‚±‚¾‚¯c‚·id•¡’è‹`‚µ‚È‚¢j
+// â˜…ã“ã“ã ã‘æ®‹ã™ï¼ˆé‡è¤‡å®šç¾©ã—ãªã„ï¼‰
 void ArduinoCommCSV::OnLineFromWorker(const std::string& s)
 {
-    // óM’¼Œã‚ÉƒƒOiÂj
+    // å—ä¿¡ç›´å¾Œã«ãƒ­ã‚°ï¼ˆé’ï¼‰
     LogSerial(_T("RX"), CA2W(s.c_str()), RGB(60, 120, 220));
 
     if (!hNotify_) return;

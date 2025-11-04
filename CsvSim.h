@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 #include <string>
 #include <vector>
 #include <functional>
@@ -10,14 +10,14 @@
 
 class CsvSim {
 public:
-    using OnRecv = std::function<void(const wchar_t*)>; // óMs‚ğUI‚Öi"<< ..." •\¦‚Ì‘ÌÙ‚Å“n‚·j
+    using OnRecv = std::function<void(const wchar_t*)>; // å—ä¿¡è¡Œã‚’UIã¸ï¼ˆ"<< ..." è¡¨ç¤ºã®ä½“è£ã§æ¸¡ã™ï¼‰
     CsvSim();
     ~CsvSim();
 
     void SetOnRecv(OnRecv cb) { m_onRecv = std::move(cb); }
-    void HandleCsv(const wchar_t* line); // ">>"‘—M‚Ì•\¦{‘•’u‰“š¶¬
+    void HandleCsv(const wchar_t* line); // ">>"é€ä¿¡ã®è¡¨ç¤ºï¼‹è£…ç½®å¿œç­”ç”Ÿæˆ
 
-    // ”CˆÓƒCƒxƒ“ƒg’“üi•K—v‚É‰‚¶‚Äƒƒjƒ…[‚âƒ{ƒ^ƒ“‚©‚çŒÄ‚Ôj
+    // ä»»æ„ã‚¤ãƒ™ãƒ³ãƒˆæ³¨å…¥ï¼ˆå¿…è¦ã«å¿œã˜ã¦ãƒ¡ãƒ‹ãƒ¥ãƒ¼ã‚„ãƒœã‚¿ãƒ³ã‹ã‚‰å‘¼ã¶ï¼‰
     void InjectEstop();
     void InjectErr(const wchar_t* code);
     void InjectAllDone();

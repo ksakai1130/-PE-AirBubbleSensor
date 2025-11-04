@@ -1,0 +1,15 @@
+SIM,DONE,HOME
+原点復帰完了を擬似通知（HOME 完了）
+
+SIM,DONE,COMPLETE
+検査完了（ALL_DONE）を擬似通知
+
+SIM,EVENT,ESTOP
+緊急停止イベントを擬似通知
+
+SIM,EVENT,MODE,RUN
+運転開始イベントを擬似通知（画面切替・RUN音声の想定）
+
+SIM,ERR,<code>[,<message>]
+異常発生を擬似通知（例：
+SIM,ERR,1001,CameraTimeout
