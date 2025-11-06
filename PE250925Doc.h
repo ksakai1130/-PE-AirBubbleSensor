@@ -57,6 +57,7 @@ public:
     void SeedDummy();
 
     // ===== 共通ステータス（Ctrl+LでもArduinoでも同じ経路） =====
+    // NO-STATUS：Docは致命系（EStop/Abnormal）のみ反映。その他はMainFrmが最終決定。
     RunStatus m_runStatus = RunStatus::Standby;   // 唯一の現在ステータス
     void SetRunStatus(RunStatus st);              // 変化があれば全Viewへ配信
     void OnSerialLine(const std::string& line);   // 受信1行処理（CSV/ASCII）

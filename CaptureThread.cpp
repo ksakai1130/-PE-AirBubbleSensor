@@ -22,6 +22,7 @@
 #include <fstream>
 #include <direct.h>   // _mkdir
 #include <io.h>       // _access
+#include <cerrno>     // errno, EEXIST
 #include <chrono>
 #include <thread>
 
@@ -37,19 +38,28 @@ static std::string MakeChecksum(const std::string& cmd)
     char buf[4]; _snprintf_s(buf, _TRUNCATE, "%02X", sum);
     return std::string(buf);
 }
-// 依存無しの再帰的ディレクトリ作成
+
+// 依存無しの再帰的ディレクトリ作成（_mkdir の戻り値を評価して警告を解消）
 static bool EnsureDirsA(const std::string& dir)
 {
     if (dir.empty()) return false;
     std::string acc;
     for (size_t i = 0; i < dir.size(); ++i) {
-        char ch = dir[i];
+        const char ch = dir[i];
         if (ch == '\\' || ch == '/') {
-            if (!acc.empty() && _access(acc.c_str(), 0) != 0) _mkdir(acc.c_str());
+            if (!acc.empty() && _access(acc.c_str(), 0) != 0) {
+                if (_mkdir(acc.c_str()) != 0 && errno != EEXIST) {
+                    return false;
+                }
+            }
         }
         acc.push_back(ch);
     }
-    if (_access(dir.c_str(), 0) != 0) _mkdir(dir.c_str());
+    if (_access(dir.c_str(), 0) != 0) {
+        if (_mkdir(dir.c_str()) != 0 && errno != EEXIST) {
+            return false;
+        }
+    }
     return _access(dir.c_str(), 0) == 0;
 }
 
@@ -65,7 +75,7 @@ static bool SavePGM(const std::string& fullpath, const PvImage* img)
     // 親ディレクトリを作成
     size_t pos = fullpath.find_last_of("\\/");
     if (pos != std::string::npos) {
-        EnsureDirsA(fullpath.substr(0, pos));
+        if (!EnsureDirsA(fullpath.substr(0, pos))) return false;
     }
 
     std::ofstream ofs(fullpath, std::ios::binary);
@@ -116,7 +126,7 @@ public:
             int n = recv(sock_, buf, sizeof(buf), 0);
             if (n <= 0) return false;
             reply.append(buf, n); total += n;
-            size_t L = reply.size();
+            const size_t L = reply.size();
             if (L >= 2 && reply[L - 2] == '\r' && reply[L - 1] == '\n') break;
             if (total > 1024) return false;
         }
@@ -147,53 +157,57 @@ public:
 
     bool Open(const std::string& ip, CString& log)
     {
-        static PvSystem sys; sys.Find();
+        try {
+            static PvSystem sys; sys.Find();
 
-        PvDeviceInfoGEV* di = nullptr;
-        for (uint32_t i = 0; i < sys.GetInterfaceCount(); ++i) {
-            const PvInterface* itf = sys.GetInterface(i);
-            for (uint32_t d = 0; d < itf->GetDeviceCount(); ++d) {
-                auto* info = dynamic_cast<const PvDeviceInfoGEV*>(itf->GetDeviceInfo(d));
-                if (info && ip == info->GetIPAddress().GetAscii()) di = const_cast<PvDeviceInfoGEV*>(info);
+            PvDeviceInfoGEV* di = nullptr;
+            for (uint32_t i = 0; i < sys.GetInterfaceCount(); ++i) {
+                const PvInterface* itf = sys.GetInterface(i);
+                for (uint32_t d = 0; d < itf->GetDeviceCount(); ++d) {
+                    auto* info = dynamic_cast<const PvDeviceInfoGEV*>(itf->GetDeviceInfo(d));
+                    if (info && ip == info->GetIPAddress().GetAscii()) di = const_cast<PvDeviceInfoGEV*>(info);
+                }
             }
-        }
-        if (!di) { log = L"Camera not found: " + CString(CA2W(ip.c_str())); return false; }
+            if (!di) { log = L"Camera not found: " + CString(CA2W(ip.c_str())); return false; }
 
-        PvResult r;
-        dev = PvDevice::CreateAndConnect(di, &r);
-        if (!r.IsOK()) {
-            CString msg;
-            msg.Format(L"Connect failed: %S", r.GetCodeString().GetAscii());
-            log = msg;
+            PvResult r;
+            dev = PvDevice::CreateAndConnect(di, &r);
+            if (!r.IsOK()) {
+                CString msg; msg.Format(L"Connect failed: %S", r.GetCodeString().GetAscii());
+                log = msg; return false;
+            }
+
+            if (auto* dgev = dynamic_cast<PvDeviceGEV*>(dev)) dgev->NegotiatePacketSize();
+
+            stream = PvStream::CreateAndOpen(di->GetConnectionID(), &r);
+            if (!r.IsOK()) { log = L"Open stream failed"; return false; }
+
+            if (auto* dgev = dynamic_cast<PvDeviceGEV*>(dev)) {
+                auto* sgev = dynamic_cast<PvStreamGEV*>(stream);
+                dgev->SetStreamDestination(sgev->GetLocalIPAddress(), sgev->GetLocalPort());
+            }
+
+            p = dev->GetParameters();
+            p->GetEnum("PixelFormat")->SetValue("Mono8");
+            p->GetEnum("AcquisitionMode")->SetValue("Continuous");
+            p->GetEnum("TriggerSelector")->SetValue("FrameStart");
+            p->GetEnum("TriggerMode")->SetValue("On");
+            p->GetEnum("TriggerSource")->SetValue("Software");
+
+            pipe = new PvPipeline(stream);
+            pipe->SetBufferCount(12);
+            pipe->SetBufferSize(dev->GetPayloadSize());
+            pipe->Start();
+
+            dev->StreamEnable();
+            p->GetCommand("AcquisitionStart")->Execute();
+            log = L"Camera ready";
+            return true;
+        }
+        catch (...) {
+            log = L"Camera Open exception";
             return false;
         }
-
-        if (auto* dgev = dynamic_cast<PvDeviceGEV*>(dev)) dgev->NegotiatePacketSize();
-
-        stream = PvStream::CreateAndOpen(di->GetConnectionID(), &r);
-        if (!r.IsOK()) { log = L"Open stream failed"; return false; }
-
-        if (auto* dgev = dynamic_cast<PvDeviceGEV*>(dev)) {
-            auto* sgev = dynamic_cast<PvStreamGEV*>(stream);
-            dgev->SetStreamDestination(sgev->GetLocalIPAddress(), sgev->GetLocalPort());
-        }
-
-        p = dev->GetParameters();
-        p->GetEnum("PixelFormat")->SetValue("Mono8");
-        p->GetEnum("AcquisitionMode")->SetValue("Continuous");
-        p->GetEnum("TriggerSelector")->SetValue("FrameStart");
-        p->GetEnum("TriggerMode")->SetValue("On");
-        p->GetEnum("TriggerSource")->SetValue("Software");
-
-        pipe = new PvPipeline(stream);
-        pipe->SetBufferCount(12);
-        pipe->SetBufferSize(dev->GetPayloadSize());
-        pipe->Start();
-
-        dev->StreamEnable();
-        p->GetCommand("AcquisitionStart")->Execute();
-        log = L"Camera ready";
-        return true;
     }
 
     bool TriggerAndGrab(PvBuffer*& outBuf, uint32_t timeoutMs = 2000)
@@ -205,11 +219,16 @@ public:
 
     void Close()
     {
-        if (p) { p->GetCommand("AcquisitionStop")->Execute(); }
-        if (dev) dev->StreamDisable();
-        if (pipe) { pipe->Stop(); delete pipe; pipe = nullptr; }
-        if (stream) { stream->Close(); PvStream::Free(stream); stream = nullptr; }
-        if (dev) { dev->Disconnect(); PvDevice::Free(dev); dev = nullptr; }
+        try {
+            if (p) { p->GetCommand("AcquisitionStop")->Execute(); }
+            if (dev) dev->StreamDisable();
+            if (pipe) { pipe->Stop(); delete pipe; pipe = nullptr; }
+            if (stream) { stream->Close(); PvStream::Free(stream); stream = nullptr; }
+            if (dev) { dev->Disconnect(); PvDevice::Free(dev); dev = nullptr; }
+        }
+        catch (...) {
+            // swallow
+        }
     }
 };
 
@@ -277,7 +296,7 @@ void CCaptureThread::PostError(const CString& s)
 
 int CCaptureThread::Run()
 {
-    // 出力フォルダ
+    // 出力フォルダ（std::filesystem で作成）
     std::error_code ec;
     std::filesystem::create_directories(m_cfg.outDir, ec);
 
@@ -294,7 +313,6 @@ bool CCaptureThread::DoCapture()
 {
     // PD4接続
     m_pd4 = new PD4Client();
-    CString log;
     if (!m_pd4->Connect(m_cfg.pd4IP, m_cfg.pd4Port, 5000)) {
         PostError(L"PD4 connect failed"); return false;
     }

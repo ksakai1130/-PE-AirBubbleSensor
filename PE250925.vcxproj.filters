@@ -105,6 +105,12 @@
     <ClInclude Include="motion\status_parser_csv.h">
       <Filter>motion</Filter>
     </ClInclude>
+    <ClInclude Include="MotionMessages.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="motion\RunSequence1010.h">
+      <Filter>motion</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="PE250925.cpp">
@@ -156,6 +162,12 @@
       <Filter>motion</Filter>
     </ClCompile>
     <ClCompile Include="motion\GridProgram.cpp">
+      <Filter>motion</Filter>
+    </ClCompile>
+    <ClCompile Include="pc_serial_csv_v1_1.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
+    <ClCompile Include="motion\RunSequence1010.cpp">
       <Filter>motion</Filter>
     </ClCompile>
   </ItemGroup>

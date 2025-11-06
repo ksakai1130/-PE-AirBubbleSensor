@@ -31,22 +31,22 @@ public: // ★ Motion CSV 追加（状態・音声関連）
     CString m_wavErr;
     CString m_wavComplete;
 
-    // STATUSの保持
-    int     m_state = 0;
+    // 表示用の内部状態（NO-STATUS：PC内で推定・更新）
+    int     m_state = 0;          // 0:IDLE 1:READY 2:RUN 3:COMPLETE 4:ERROR
     int     m_err = 0;
     int     m_pallet = 0;
     int     m_work = 0;
     double  m_x = 0.0;
     double  m_y = 0.0;
-    CString m_mode;               // "RUN"/"STOP" など
+    CString m_mode;               // "RUN"/"STOP"
+    CString m_lastCmdTok;         // ★直近に送ったコマンド（状態推定用）
 
     // --- 簡易コマンドライン（Ctrl+L で表示/非表示） ---
     CEdit  m_cmdEdit;
     BOOL   m_cmdVisible = FALSE;
     void   ShowCmdEdit(BOOL on);
     void   ExecCommandLine(const CString& line);
-    void   Sim_PostLine(LPCWSTR s);        // 受信の擬似注入
-    void   Sim_ToggleStatusTimer();        // 擬似STATUSのトグル
+    void   Sim_PostLine(LPCWSTR s);        // 受信の擬似注入（デバッグ用）
 
     // オーバーライド
 public:
@@ -84,7 +84,7 @@ protected: // メッセージ割り当て関数
     afx_msg void    OnUpdateApplicationLook(CCmdUI* pCmdUI);
     afx_msg void    OnSettingChange(UINT uFlags, LPCTSTR lpszSection);
 
-    // ホットキー・タイマ（Ctrl+L / 擬似STATUS）
+    // ホットキー・タイマ（Ctrl+L / 他用途）
     afx_msg void    OnHotKey(UINT nHotKeyId, UINT nKey1, UINT nKey2);
     afx_msg void    OnTimer(UINT_PTR nIDEvent);
 
@@ -112,5 +112,4 @@ protected: // メッセージ割り当て関数
     void SetDockingWindowIcons(BOOL bHiColorIcons);
     void PlayWavIf(const CString& path);
     void UpdateStatusBar();
-    bool ParseStatusLine(const CString& line);
 };

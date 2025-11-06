@@ -31,10 +31,10 @@
 #define new DEBUG_NEW
 #endif
 
-// ====== Aurora/Camera/Grid 追加ヘッダ ======
-#include "motion/GridProgram.h"
+// ====== Aurora/Camera/Sequence 追加ヘッダ ======
 #include "vision/CaptureEbusJAI.h"
 #include "vision/InspectAurora.h"
+#include "motion/RunSequence1010.h"   // ★ 相対移動版 10×10 シーケンス
 
 // ====== ヘルパ（EXE直下 VOICEVOX/ のWAVを使う） ======
 static CString GetExeDir()
@@ -63,17 +63,19 @@ static std::vector<CString> SplitCSV(const CString& s)
     return out;
 }
 
-// ---- 非同期ランの前方宣言（この翻訳単位に1回だけ）----
-static bool ParseAndDispatchCsv(CMainFrame* self, const std::wstring& line);
+// ---- 非同期ランの前方宣言 ----
 static void StartInspectionRun(CMainFrame* self);
 static void StopInspectionRun();
-// ★ 送信ログ用（StartInspectionRun から呼ぶため前方宣言が必要）
+// ★ 送信ログ用
 static void PostColoredLog(CMainFrame* self, COLORREF col, const CString& msg);
 
-// ====== 無名名前空間（非同期検査ランの共有資源） ======
+// ====== 無名名前空間（共有資源） ======
 namespace {
     std::atomic<bool> g_isRunning{ false };
     std::atomic<bool> g_stop{ false };
+
+    // OK 応答のシーケンス番号
+    std::atomic<int> g_okSeq{ 0 };
 
     CaptureEbusJAI g_cap;        // eBUS + JAI（GOX-2402M-PGE）
     AuroraInspect  g_ins;        // AIL 検査（スタブ→実装に差し替え）
@@ -258,6 +260,9 @@ int CMainFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
     m_wndSerial.EnableDocking(CBRS_ALIGN_ANY);
     DockPane(&m_wndSerial);
 
+    // ★ デバッグ用：起動時にシリアルを STUB で自動接続
+    m_comm.Open(L"STUB", 115200, m_hWnd);   // 成功すると Output に "OPEN (stub)" ログが出ます
+
     return 0;
 }
 
@@ -339,19 +344,21 @@ void CMainFrame::OnSerialConnect() {
     }
     else {
         SetMessageText(L"Serial OPEN");
-        m_comm.StartStatusPolling(250); // 250ms で GET,STATUS
+        // ★ ステータスポーリングは廃止（NO-STATUS）
+        // m_comm.StartStatusPolling(250);  ← 削除
     }
 }
 void CMainFrame::OnSerialDisconnect() {
-    m_comm.StopStatusPolling(); m_comm.Close(); SetMessageText(L"Serial CLOSE");
+    // m_comm.StopStatusPolling(); ← 削除
+    m_comm.Close(); SetMessageText(L"Serial CLOSE");
 }
 
-void CMainFrame::OnCmdHome() { m_comm.AsyncHome(); }
-void CMainFrame::OnCmdMove2() { m_comm.AsyncMove2(100.0, 50.0); } // 動作確認用
-void CMainFrame::OnCmdStop() { m_comm.AsyncStop(); }
-void CMainFrame::OnCmdReset() { m_comm.AsyncReset(); }
-void CMainFrame::OnModeRun() { m_comm.AsyncModeRun(); }
-void CMainFrame::OnModeStop() { m_comm.AsyncModeStop(); }
+void CMainFrame::OnCmdHome() { m_lastCmdTok = L"HOME";      m_comm.AsyncHome(); }
+void CMainFrame::OnCmdMove2() { m_lastCmdTok = L"MOVE2";     m_comm.AsyncMove2(100.0, 50.0); } // 動作確認用
+void CMainFrame::OnCmdStop() { m_lastCmdTok = L"STOP";      m_comm.AsyncStop(); }
+void CMainFrame::OnCmdReset() { m_lastCmdTok = L"RESET";     m_comm.AsyncReset(); }
+void CMainFrame::OnModeRun() { m_lastCmdTok = L"MODE,RUN";  m_comm.AsyncModeRun(); }
+void CMainFrame::OnModeStop() { m_lastCmdTok = L"MODE,STOP"; m_comm.AsyncModeStop(); }
 
 void CMainFrame::OnToggleMute() {
     m_mute = !m_mute;
@@ -371,42 +378,110 @@ LRESULT CMainFrame::OnSerialLine(WPARAM, LPARAM lp)
         }
     }
 
-    // STATUSは先に反映
-    if (ParseStatusLine(line)) { SetMessageText(line); return 0; }
-
     // --- ここからイベント系（UIが音も担当）---
-    // 優先度: ESTOP > ERR > RUN > COMPLETE
-    if (line == L"ESTOP" || line == L"EVENT,ESTOP") {
+    // 優先度: ESTOP > ERR > OK（完了） > STATUS > その他EVENT
+    if (line == L"EVENT,ESTOP") {
         PlayWavIf(m_wavEstop);                  // 🔊 非常停止
+        m_mode = L"STOP"; m_state = 4;          // ERROR
         SetMessageText(line);
+        UpdateStatusBar();
         StopInspectionRun();                    // ★ 非同期検査停止
         return 0;
     }
     if (line.Left(4) == L"ERR,") {
         PlayWavIf(m_wavErr);                    // 🔊 異常
+        m_err = _wtoi(line.Mid(4));
+        m_mode = L"STOP"; m_state = 4;          // ERROR
         SetMessageText(line);
+        UpdateStatusBar();
+        StopInspectionRun();
         return 0;
     }
-    if (line == L"EVENT,MODE,RUN") {
-        PlayWavIf(m_wavRun);                    // 🔊 運転を開始します！
-        SetMessageText(line);
-        StartInspectionRun(this);               // ★ 非同期検査開始
-        return 0;
-    }
-    if (line == L"DONE,COMPLETE") {
-        PlayWavIf(m_wavComplete);               // 🔊 検査が終了しました
-        SetMessageText(line);
+    if (line == L"OK") {
+        // 直前に送ったコマンドで分岐
+        if (m_lastCmdTok == L"HOME") {
+            m_state = 1;          // READY
+            m_mode = L"STOP";
+            SetMessageText(L"OK(HOME)");
+            Sim_PostLine(L"UI,STATUS,READY");
+        }
+        else if (m_lastCmdTok == L"MODE,RUN") {
+            m_mode = L"RUN";
+            m_state = 2;          // RUN
+            PlayWavIf(m_wavRun);  // 🔊 運転を開始します！
+            SetMessageText(L"OK(MODE,RUN)");
+            Sim_PostLine(L"UI,STATUS,RUN");
+            StartInspectionRun(this);            // ★ 実行開始
+        }
+        else if (m_lastCmdTok == L"MODE,STOP") {
+            m_mode = L"STOP";
+            SetMessageText(L"OK(MODE,STOP)");
+            Sim_PostLine(L"UI,STATUS,READY");
+            StopInspectionRun();
+        }
+        else if (m_lastCmdTok == L"RESET") {
+            m_state = 1; m_mode = L"STOP"; SetMessageText(L"OK(RESET)");
+        }
+        else if (m_lastCmdTok == L"MOVE2") {
+            m_state = 2; m_mode = L"RUN"; SetMessageText(L"OK(MOVE2)");
+        }
+        else if (m_lastCmdTok == L"COMPLETE") {
+            m_state = 3; m_mode = L"STOP"; // COMPLETE
+            PlayWavIf(m_wavComplete); SetMessageText(L"OK(COMPLETE)");
+            Sim_PostLine(L"UI,STATUS,COMPLETE");
+        }
+        else {
+            SetMessageText(L"OK");
+        }
+        // OK シーケンス番号を進める（Run スレッドの待機解除用）
+        ++g_okSeq;
+
+        UpdateStatusBar();
         return 0;
     }
 
-    // ボタン
-    if (line == L"EVENT,BTN,HOME" || line == L"EVENT,HOME_BTN") {
-        m_comm.AsyncHome(); SetMessageText(L"HOMEボタン検出 → HOME送信"); return 0;
+    // ★ STATUS/UI,STATUS を UI に反映
+    auto eq = [&](LPCWSTR s) { return line.CompareNoCase(s) == 0; };
+
+    if (eq(L"STATUS,READY") || eq(L"UI,STATUS,READY")) {
+        m_state = 1;            // READY
+        m_mode = L"STOP";
+        UpdateStatusBar();
+        SetMessageText(eq(L"STATUS,READY") ? L"STATUS,READY" : L"UI,STATUS,READY");
+        return 0;
     }
-    if (line == L"EVENT,BTN,START") {
-        m_comm.AsyncModeRun(); SetMessageText(L"STARTボタン検出 → MODE,RUN送信"); return 0;
+    if (eq(L"STATUS,RUN") || eq(L"UI,STATUS,RUN")) {
+        m_state = 2;            // RUN
+        m_mode = L"RUN";
+        UpdateStatusBar();
+        SetMessageText(eq(L"STATUS,RUN") ? L"STATUS,RUN" : L"UI,STATUS,RUN");
+        return 0;
+    }
+    if (eq(L"STATUS,COMPLETE") || eq(L"UI,STATUS,COMPLETE")) {
+        m_state = 3;            // COMPLETE
+        m_mode = L"STOP";
+        UpdateStatusBar();
+        SetMessageText(eq(L"STATUS,COMPLETE") ? L"STATUS,COMPLETE" : L"UI,STATUS,COMPLETE");
+        return 0;
+    }
+    if (eq(L"STATUS,ESTOP") || eq(L"UI,STATUS,ESTOP")) {
+        m_state = 5;            // 非常停止
+        m_mode = L"STOP";
+        UpdateStatusBar();
+        SetMessageText(eq(L"STATUS,ESTOP") ? L"STATUS,ESTOP" : L"UI,STATUS,ESTOP");
+        StopInspectionRun();
+        return 0;
     }
 
+    // ボタン（通知のみ）→ 実動作は PC からコマンド送信
+    if (line == L"EVENT,HOME") {
+        OnCmdHome(); SetMessageText(L"HOMEボタン検出 → HOME送信"); return 0;
+    }
+    if (line == L"EVENT,START") {
+        OnModeRun(); SetMessageText(L"STARTボタン検出 → MODE,RUN送信"); return 0;
+    }
+
+    // その他はそのまま表示
     SetMessageText(line);
     return 0;
 }
@@ -416,10 +491,18 @@ LRESULT CMainFrame::OnReqDone(WPARAM, LPARAM lp)
     std::unique_ptr<CString> p((CString*)lp); if (!p) return 0;
     CString s = *p; s.Trim();
 
-    if (s.Left(7) == L"STATUS,") { ParseStatusLine(s); SetMessageText(s); }
-    else if (s == L"OK") { SetMessageText(L"OK"); }
-    else if (s.Left(4) == L"ERR,") { PlayWavIf(m_wavErr); SetMessageText(s); }
-    else { SetMessageText(s); }
+    // 非同期要求の完了通知（OK/ERR,* のみ）
+    if (s == L"OK") {
+        SetMessageText(L"OK");
+        // OnSerialLine 側で ++g_okSeq 済み（OK 本体はそこに来る想定）
+    }
+    else if (s.Left(4) == L"ERR,") {
+        PlayWavIf(m_wavErr);
+        SetMessageText(s);
+    }
+    else {
+        SetMessageText(s);
+    }
     return 0;
 }
 
@@ -436,39 +519,6 @@ void CMainFrame::UpdateStatusBar()
         m_state, (m_state >= 0 && m_state <= 5 ? JP[m_state] : L"?"),
         m_mode.GetString(), m_err, m_x, m_y, m_pallet, m_work);
     m_wndStatusBar.SetPaneText(0, s);
-}
-
-static bool FindKV(const CString& line, const CString& key, CString& out)
-{
-    int pos = 0;
-    while (true) {
-        int comma = line.Find(L',', pos);
-        CString tok = (comma < 0) ? line.Mid(pos) : line.Mid(pos, comma - pos);
-        int eq = tok.Find(L'=');
-        if (eq > 0) {
-            CString k = tok.Left(eq), v = tok.Mid(eq + 1);
-            k.Trim(); v.Trim();
-            if (k.CompareNoCase(key) == 0) { out = v; return true; }
-        }
-        if (comma < 0) break;
-        pos = comma + 1;
-    }
-    return false;
-}
-
-bool CMainFrame::ParseStatusLine(const CString& line)
-{
-    if (line.Left(7) != L"STATUS,") return false;
-    CString v;
-    if (FindKV(line, L"STATE", v)) m_state = _wtoi(v);
-    if (FindKV(line, L"MODE", v))  m_mode = v;
-    if (FindKV(line, L"ERR", v))   m_err = _wtoi(v);
-    if (FindKV(line, L"X", v))     m_x = _wtof(v);
-    if (FindKV(line, L"Y", v))     m_y = _wtof(v);
-    if (FindKV(line, L"PALLET", v))m_pallet = _wtoi(v);
-    if (FindKV(line, L"WORK", v))  m_work = _wtoi(v);
-    UpdateStatusBar();
-    return true;
 }
 
 // ===== 簡易コンソール =====
@@ -495,7 +545,7 @@ void CMainFrame::ShowCmdEdit(BOOL on)
         m_cmdEdit.SetFocus();
         SetMessageText(
             L"[CMD] Enterで送信。例: HOME / MODE,RUN / RESET / STOP / MOVE_ABS,X,100 / "
-            L"MOVE2_ABS,100,50 / SIM,STATUS,TOGGLE / SIM,EVENT,ESTOP / SIM,ESTOP");
+            L"MOVE2_ABS,100,50 / SIM,EVENT,ESTOP");
     }
     else {
         m_cmdEdit.ShowWindow(SW_HIDE);
@@ -516,22 +566,15 @@ void CMainFrame::ExecCommandLine(const CString& line)
     // SIM,～ は受信注入 or 特別処理
     if (line.Left(4).CompareNoCase(L"SIM,") == 0) {
         CString rest = line.Mid(4);
-        if (rest.CompareNoCase(L"STATUS,TOGGLE") == 0) { Sim_ToggleStatusTimer(); return; }
+        // STATUS 系は廃止。SIM はそのまま受信注入のみ。
         Sim_PostLine(rest); return;
     }
 
-    // 標準コマンド（実機が無い場合は送っても応答は来ない想定）
+    // 標準コマンド
     auto tok = SplitCSV(line); if (tok.empty()) return;
     auto eq = [&](LPCWSTR a, LPCWSTR b) { return _wcsicmp(a, b) == 0; };
 
     if (eq(tok[0], L"HOME")) { OnCmdHome(); return; }
-
-    // GET,STATUS は実機なしでも見たいので擬似STATUSを1発流す
-    if (eq(tok[0], L"GET") && tok.size() >= 2 && eq(tok[1], L"STATUS")) {
-        CString s; s.Format(L"STATUS,STATE=%d,MODE=%s,ERR=%d,X=%.3f,Y=%.3f,PALLET=%d,WORK=%d",
-            m_state, m_mode.GetString(), m_err, m_x, m_y, m_pallet, m_work);
-        Sim_PostLine(s); return;
-    }
 
     if (eq(tok[0], L"MODE") && tok.size() >= 2) {
         if (eq(tok[1], L"RUN")) { OnModeRun();  return; }
@@ -541,11 +584,17 @@ void CMainFrame::ExecCommandLine(const CString& line)
     if (eq(tok[0], L"STOP")) { OnCmdStop();  return; }
 
     if (eq(tok[0], L"MOVE_ABS") && tok.size() >= 3) {
-        if (eq(tok[1], L"X")) { m_comm.AsyncMoveX(_wtof(tok[2])); return; }
-        if (eq(tok[1], L"Y")) { m_comm.AsyncMoveY(_wtof(tok[2])); return; }
+        if (eq(tok[1], L"X")) { m_lastCmdTok = L"MOVE_X"; m_comm.AsyncMoveX(_wtof(tok[2])); return; }
+        if (eq(tok[1], L"Y")) { m_lastCmdTok = L"MOVE_Y"; m_comm.AsyncMoveY(_wtof(tok[2])); return; }
     }
     if (eq(tok[0], L"MOVE2_ABS") && tok.size() >= 3) {
-        m_comm.AsyncMove2(_wtof(tok[1]), _wtof(tok[2])); return;
+        m_lastCmdTok = L"MOVE2"; m_comm.AsyncMove2(_wtof(tok[1]), _wtof(tok[2])); return;
+    }
+
+    if (eq(tok[0], L"COMPLETE")) {
+        m_lastCmdTok = L"COMPLETE";
+        Sim_PostLine(L"OK");   // → OnSerialLine の OK 分岐( COMPLETE )へ
+        return;
     }
 
     SetMessageText(L"[CMD] 未対応コマンド: " + line);
@@ -566,28 +615,9 @@ void CMainFrame::Sim_PostLine(LPCWSTR s)
     }
 }
 
-// 500msごとに擬似STATUSを流すトグル
-void CMainFrame::Sim_ToggleStatusTimer()
-{
-    static UINT_PTR s_timer = 0;
-    if (s_timer) { KillTimer(s_timer); s_timer = 0; SetMessageText(L"[SIM] STATUS: OFF"); return; }
-    s_timer = SetTimer(9001, 500, nullptr);
-    SetMessageText(L"[SIM] STATUS: ON (500ms)");
-}
-
-// タイマーハンドラ（擬似STATUS生成）
 void CMainFrame::OnTimer(UINT_PTR id)
 {
-    if (id == 9001) {
-        // 適当に値を揺らす
-        m_x += 0.1; if (m_x > 200) m_x = 0;
-        m_y += 0.2; if (m_y > 100) m_y = 0;
-        if (++m_work > 10) { m_work = 1; if (++m_pallet > 10) m_pallet = 1; }
-
-        CString s;
-        s.Format(L"STATUS,STATE=2,MODE=RUN,ERR=0,X=%.3f,Y=%.3f,PALLET=%d,WORK=%d", m_x, m_y, m_pallet, m_work);
-        Sim_PostLine(s); return;
-    }
+    // NO-STATUS化に伴い何もしない
     CFrameWndEx::OnTimer(id);
 }
 
@@ -691,28 +721,17 @@ void CMainFrame::OnDestroy()
     m_comm.Close();
 }
 
-// ================= 非同期検査ランの実装 =================
-static bool ParseAndDispatchCsv(CMainFrame* self, const std::wstring& line)
+// ============ 非同期検査ラン実装 ============
+
+// OK を待つ（before から増えたら true / タイムアウト false）
+static bool WaitOKSince(int before, int timeout_ms)
 {
-    // 今回使うのは MOVE2_ABS,x,y のみ（必要ならHOME/STOP等も対応）
-    // 書式: MOVE2_ABS,<x>,<y>
-    if (line.rfind(L"MOVE2_ABS", 0) == 0) {
-        // 簡易CSV分割
-        std::vector<std::wstring> tok; tok.reserve(3);
-        size_t pos = 0;
-        while (pos <= line.size()) {
-            size_t comma = line.find(L',', pos);
-            if (comma == std::wstring::npos) { tok.emplace_back(line.substr(pos)); break; }
-            tok.emplace_back(line.substr(pos, comma - pos)); pos = comma + 1;
-        }
-        if (tok.size() >= 3) {
-            double x = _wtof(tok[1].c_str());
-            double y = _wtof(tok[2].c_str());
-            self->m_comm.AsyncMove2(x, y);
-            return true;
-        }
+    const DWORD start = ::GetTickCount();
+    while ((int)g_okSeq.load() <= before) {
+        if ((int)(::GetTickCount() - start) >= timeout_ms) return false;
+        ::Sleep(5);
     }
-    return false;
+    return true;
 }
 
 static void InspectorThreadProc()
@@ -767,29 +786,57 @@ static void StartInspectionRun(CMainFrame* self)
     // 2) 検査スレッド
     g_threadInspect = std::thread(&InspectorThreadProc);
 
-    // 3) 走査スレッド（移動→待機→撮影→即キュー→次へ）
+    // 3) 走査スレッド（相対移動の 10×10 シーケンスを実行）
     g_threadRun = std::thread([self] {
-        RunGridProgram(
-            // 送信：CSVを解釈して既存の m_comm API を叩く + 送信ログ
-            [self](const std::wstring& csv) {
-                // 送信ログ（青系）
-                CString msg(csv.c_str());
-                PostColoredLog(self, RGB(64, 128, 255), msg);
 
-                if (!ParseAndDispatchCsv(self, csv)) {
-                    // 未対応CSVは警告ログ（オレンジ系）
-                    CString warn; warn.Format(L"[WARN] Unsupported CSV: %s", csv.c_str());
-                    self->SetMessageText(warn);
-                    PostColoredLog(self, RGB(255, 160, 64), warn);
-                }
-            },
+        run1010::Callbacks cb;
 
-            // 撮影: 受け取ったら即キュー投入（検査は別スレッド）
-            [](int col, int row, const wchar_t* tag)->InspectionResult {
-                return CaptureAndQueue(col, row, tag);
-            }
-        );
-        // 走査終了 → 残件処理して止める
+        // 同時ΔX,ΔY の相対移動
+        cb.moveDXY = [self](double dx, double dy, const wchar_t* label) -> bool {
+            CString log; log.Format(L"MOVE2_REL,%.3f,%.3f (%s)", dx, dy, label ? label : L"");
+            PostColoredLog(self, RGB(64, 128, 255), log);
+            int before = g_okSeq.load();
+            self->m_lastCmdTok = L"MOVE2";
+            self->m_comm.AsyncMove2(dx, dy);               // ← ファーム側で相対解釈
+            return WaitOKSince(before, 5000);
+            };
+        // 片軸（必要時）
+        cb.moveDX = [self](double dx, const wchar_t* label) -> bool {
+            CString log; log.Format(L"MOVE_X,%.3f (%s)", dx, label ? label : L"");
+            PostColoredLog(self, RGB(64, 128, 255), log);
+            int before = g_okSeq.load();
+            self->m_lastCmdTok = L"MOVE2";   // 応答はOKのみなのでトークンはMOVE2でまとめておく
+            self->m_comm.AsyncMoveX(dx);
+            return WaitOKSince(before, 5000);
+            };
+        cb.moveDY = [self](double dy, const wchar_t* label) -> bool {
+            CString log; log.Format(L"MOVE_Y,%.3f (%s)", dy, label ? label : L"");
+            PostColoredLog(self, RGB(64, 128, 255), log);
+            int before = g_okSeq.load();
+            self->m_lastCmdTok = L"MOVE2";
+            self->m_comm.AsyncMoveY(dy);
+            return WaitOKSince(before, 5000);
+            };
+
+        cb.capture = [](int col, int row, const wchar_t* tag) {
+            (void)CaptureAndQueue(col, row, tag);
+            };
+        cb.shouldStop = []() { return g_stop.load(); };
+        cb.log = [self](const wchar_t* s) { PostColoredLog(self, RGB(64, 128, 255), CString(s)); self->SetMessageText(CString(s)); };
+        cb.home = [self]() -> bool {
+            PostColoredLog(self, RGB(64, 128, 255), L"HOME");
+            int before = g_okSeq.load();
+            self->m_lastCmdTok = L"HOME";
+            self->m_comm.AsyncHome();
+            return WaitOKSince(before, 10000);
+            };
+
+        run1010::Execute(cb);
+
+        // 完了通知（COMPLETE 扱い）
+        self->m_lastCmdTok = L"COMPLETE";
+        self->Sim_PostLine(L"OK");
+
         g_stop = true; g_cv.notify_all();
         });
 }

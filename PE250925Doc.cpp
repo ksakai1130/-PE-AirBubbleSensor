@@ -49,9 +49,9 @@ void CPE250925Doc::SeedDummy()
 {
     m_pages.clear();
 
-    const int firstPalette = 5120001; // 起点
-    const int totalPages = 10;      // 10ページ
-    const int worksPerPage = 5;       // 1ページ=5ワーク（表示は5列）
+    const int firstPalette = 5120001;   // 起点
+    const int totalPages = 10;        // 10ページ
+    const int worksPerPage = 5;         // 1ページ=5ワーク（表示は5列）
 
     for (int p = 0; p < totalPages; ++p) {
         PageViewData page;
@@ -88,59 +88,58 @@ void CPE250925Doc::SetRunStatus(RunStatus st)
     BroadcastStatusToViews(st, _T(""));
 }
 
-// ★★★ 受信1行の処理（ArduinoでもCtrl+Lでも共通）— ログ＋UI更新を一体化 ★★★
+// ★★★ 受信1行の処理（ArduinoでもCtrl+Lでも共通）— ログ＋最小限の状態反映 ★★★
+// NO-STATUSプロトコル：OK/ERR,<code>/EVENT,ESTOP/EVENT,HOME/EVENT,STARTのみ有効
 void CPE250925Doc::OnSerialLine(const std::string& line)
 {
     CStringW wline(line.c_str()); wline.Trim();
     if (wline.IsEmpty()) return;
 
-    // 受信ログ（青）
+    // 1) 受信ログ（青）
     LogSerial(_T("RX"), wline, RGB(60, 120, 220));
 
-    // トークン分割
-    std::vector<CString> tok;
-    int start = 0;
-    while (true) {
-        int pos = wline.Find(L',', start);
-        if (pos < 0) { tok.emplace_back(wline.Mid(start).Trim()); break; }
-        tok.emplace_back(wline.Mid(start, pos - start).Trim());
-        start = pos + 1;
-    }
-    auto eqi = [](const CString& a, const wchar_t* b) { return a.CompareNoCase(b) == 0; };
-    auto has = [&](const wchar_t* s) { for (auto& t : tok) if (eqi(t, s)) return true; return false; };
-
-    // 既定は Standby（共通型を使用）
-    RunStatus st = RunStatus::Standby;
-
-    if (!tok.empty()) {
-        if (eqi(tok[0], L"EVENT")) {
-            if (has(L"ESTOP"))                    st = RunStatus::EStop;
-            else if (has(L"ERR"))                 st = RunStatus::Abnormal;
-            else if (has(L"MODE") && has(L"RUN")) st = RunStatus::Running;
-            else if (has(L"READY"))               st = RunStatus::Ready;
-            else                                  st = RunStatus::Standby;
-        }
-        else if (eqi(tok[0], L"DONE")) {
-            st = RunStatus::Done;
-        }
-        else if (eqi(tok[0], L"ERR")) {
-            st = RunStatus::Abnormal;
-        }
-        else if (eqi(tok[0], L"STATUS")) {
-            // STATUS,* はログに残すのみでもOK（必要ならここで要素を解析）
-        }
-        else {
-            return; // 不明は無視
-        }
+    // UI,～ で来たらプレフィクスを剥がす（UI通知と互換）
+    if (wline.Left(3).CompareNoCase(L"UI,") == 0) {
+        wline = wline.Mid(3);
     }
 
-    // Doc の唯一状態に反映
-    SetRunStatus(st);
+    // 2) 致命系だけ即時反映（既存）
+    if (wline.Left(11).CompareNoCase(L"EVENT,ESTOP") == 0) {
+        SetRunStatus(RunStatus::EStop);
+        LogSerial(_T("STATUS"), L"UI => 状態=EStop", RGB(140, 90, 180));
+        return;
+    }
+    if (wline.Left(4).CompareNoCase(L"ERR,") == 0) {
+        SetRunStatus(RunStatus::Abnormal);
+        LogSerial(_T("STATUS"), L"UI => 状態=Abnormal", RGB(140, 90, 180));
+        return;
+    }
 
-    // UI反映のログ（薄紫）
-    CString msg; msg.Format(_T("UI => 状態=%d"), (int)st);
-    LogSerial(_T("STATUS"), msg, RGB(140, 90, 180));
+    // 3) ★ STATUS 系をDocでも反映（バナー更新のため）
+    if (wline.Left(12).CompareNoCase(L"STATUS,READY") == 0) {
+        SetRunStatus(RunStatus::Ready);
+        LogSerial(_T("STATUS"), L"UI => 状態=Ready", RGB(140, 90, 180));
+        return;
+    }
+    if (wline.Left(10).CompareNoCase(L"STATUS,RUN") == 0) {
+        SetRunStatus(RunStatus::Running);
+        LogSerial(_T("STATUS"), L"UI => 状態=Run", RGB(140, 90, 180));
+        return;
+    }
+    if (wline.Left(16).CompareNoCase(L"STATUS,COMPLETE") == 0) {
+        SetRunStatus(RunStatus::Complete);
+        LogSerial(_T("STATUS"), L"UI => 状態=Complete", RGB(140, 90, 180));
+        return;
+    }
+    if (wline.Left(12).CompareNoCase(L"STATUS,ESTOP") == 0) {
+        SetRunStatus(RunStatus::EStop);
+        LogSerial(_T("STATUS"), L"UI => 状態=EStop", RGB(140, 90, 180));
+        return;
+    }
+
+    // 4) その他（OK / EVENT,HOME / EVENT,START など）は Doc では状態を動かさない
 }
+
 
 void CPE250925Doc::BroadcastStatusToViews(RunStatus st, const CString& /*measuredAt*/)
 {
