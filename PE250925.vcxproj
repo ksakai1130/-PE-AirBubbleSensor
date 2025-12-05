@@ -93,14 +93,14 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_WINDOWS;NOMINMAX;_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>$(ProjectDir)motion_csv;$(ProjectDir);%(AdditionalIncludeDirectories);$(ProjectDir)ebus\Includes;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)motion_csv;$(ProjectDir);%(AdditionalIncludeDirectories);$(ProjectDir)ebus\Includes;C:\Program Files\Matrox Imaging\MIL\Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp17</LanguageStandard>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <AdditionalLibraryDirectories>$(ProjectDir)ebus\Libraries;$(ProjectDir)ebus\Libs\x64;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>PvBase64.lib;PvDevice64.lib;PvStream64.lib;PvGenICam64.lib;Ws2_32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>C:\Program Files\Matrox Imaging\MIL\LIB;$(ProjectDir)ebus\Libraries;$(ProjectDir)ebus\Libs\x64;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>mil.lib;milim.lib;PvBase64.lib;PvDevice64.lib;PvStream64.lib;PvGenICam64.lib;Ws2_32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <Midl>
       <MkTypLibCompatible>false</MkTypLibCompatible>
@@ -171,15 +171,15 @@
       <PreprocessorDefinitions>_WINDOWS;NOMINMAX;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <LanguageStandard>stdcpp17</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)motion_csv;$(ProjectDir);%(AdditionalIncludeDirectories);$(ProjectDir)ebus\Includes;ProjectDir)ebus\Includes;</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)motion_csv;$(ProjectDir);%(AdditionalIncludeDirectories);$(ProjectDir)ebus\Includes;C:\Program Files\Matrox Imaging\MIL\Include;ProjectDir)ebus\Includes;</AdditionalIncludeDirectories>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
-      <AdditionalLibraryDirectories>$(ProjectDir)ebus\Libraries;</AdditionalLibraryDirectories>
-      <AdditionalDependencies>PvBase.lib;PvDevice.lib;PvStream.lib;PvGenICam.lib;Ws2_32.lib;</AdditionalDependencies>
+      <AdditionalLibraryDirectories>C:\Program Files\Matrox Imaging\MIL\LIB;$(ProjectDir)ebus\Libraries;</AdditionalLibraryDirectories>
+      <AdditionalDependencies>mil.lib;milim.lib;PvBase.lib;PvDevice.lib;PvStream.lib;PvGenICam.lib;Ws2_32.lib;</AdditionalDependencies>
     </Link>
     <Midl>
       <MkTypLibCompatible>false</MkTypLibCompatible>
@@ -195,6 +195,7 @@
   <ItemGroup>
     <ClInclude Include="CaptureThread.h" />
     <ClInclude Include="ClassView.h" />
+    <ClInclude Include="comm\EventRouter.h" />
     <ClInclude Include="CsvOps.h" />
     <ClInclude Include="CsvSim.h" />
     <ClInclude Include="FileView.h" />
@@ -205,6 +206,7 @@
     <ClInclude Include="motion\GridProgram.h" />
     <ClInclude Include="motion\RunSequence1010.h" />
     <ClInclude Include="motion\status_parser_csv.h" />
+    <ClInclude Include="notify\AudioNotifier.h" />
     <ClInclude Include="OutputWnd.h" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="PE250925.h" />
@@ -213,12 +215,15 @@
     <ClInclude Include="pe_master.h" />
     <ClInclude Include="PropertiesWnd.h" />
     <ClInclude Include="Resource.h" />
+    <ClInclude Include="runtime\RunEngine.h" />
     <ClInclude Include="SerialLineClient_stub.h" />
     <ClInclude Include="SerialLogHelper.h" />
     <ClInclude Include="SerialPane.h" />
     <ClInclude Include="SimpleSerialStub.h" />
     <ClInclude Include="StatusDefs.h" />
     <ClInclude Include="targetver.h" />
+    <ClInclude Include="ui\CmdConsole.h" />
+    <ClInclude Include="util\Strings.h" />
     <ClInclude Include="ViewTree.h" />
     <ClInclude Include="vision\CaptureEbusJAI.h" />
     <ClInclude Include="vision\InspectAurora.h" />
@@ -227,12 +232,14 @@
   <ItemGroup>
     <ClCompile Include="CaptureThread.cpp" />
     <ClCompile Include="ClassView.cpp" />
+    <ClCompile Include="comm\EventRouter.cpp" />
     <ClCompile Include="CsvSim.cpp" />
     <ClCompile Include="FileView.cpp" />
     <ClCompile Include="MainFrm.cpp" />
     <ClCompile Include="motion\ArduinoComm_CSV.cpp" />
     <ClCompile Include="motion\GridProgram.cpp" />
     <ClCompile Include="motion\RunSequence1010.cpp" />
+    <ClCompile Include="notify\AudioNotifier.cpp" />
     <ClCompile Include="OutputWnd.cpp" />
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
@@ -241,6 +248,8 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="pc_serial_csv_v1_1.cpp" />
+    <ClCompile Include="runtime\RunEngine.cpp" />
+    <ClCompile Include="ui\CmdConsole.cpp" />
     <ClCompile Include="vision\CaptureEbusJAI.cpp" />
     <ClCompile Include="PE250925.cpp" />
     <ClCompile Include="PE250925Doc.cpp" />

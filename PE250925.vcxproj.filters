@@ -19,6 +19,21 @@
     <Filter Include="motion">
       <UniqueIdentifier>{664809ec-37a9-4f3e-b072-c92c09149fc5}</UniqueIdentifier>
     </Filter>
+    <Filter Include="util">
+      <UniqueIdentifier>{1eccb92f-c73d-4246-9470-8ce31830a45d}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="notify">
+      <UniqueIdentifier>{569f7498-517b-4d55-a6ef-8e08b5c7462b}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ui">
+      <UniqueIdentifier>{7aa4f9db-ce0e-449d-9113-1d9a6400ff6f}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="runtime">
+      <UniqueIdentifier>{a44efb91-8b2c-4ba1-87d1-2d52921a99f2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="comm">
+      <UniqueIdentifier>{44a6f64e-a4ed-4309-9422-aa94d8992287}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="PE250925.h">
@@ -111,6 +126,21 @@
     <ClInclude Include="motion\RunSequence1010.h">
       <Filter>motion</Filter>
     </ClInclude>
+    <ClInclude Include="util\Strings.h">
+      <Filter>util</Filter>
+    </ClInclude>
+    <ClInclude Include="notify\AudioNotifier.h">
+      <Filter>notify</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\CmdConsole.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="runtime\RunEngine.h">
+      <Filter>runtime</Filter>
+    </ClInclude>
+    <ClInclude Include="comm\EventRouter.h">
+      <Filter>comm</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="PE250925.cpp">
@@ -169,6 +199,18 @@
     </ClCompile>
     <ClCompile Include="motion\RunSequence1010.cpp">
       <Filter>motion</Filter>
+    </ClCompile>
+    <ClCompile Include="notify\AudioNotifier.cpp">
+      <Filter>notify</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\CmdConsole.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="runtime\RunEngine.cpp">
+      <Filter>runtime</Filter>
+    </ClCompile>
+    <ClCompile Include="comm\EventRouter.cpp">
+      <Filter>comm</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
