@@ -8,6 +8,7 @@
 #include "PE250925Doc.h"
 #include "PE250925View.h"
 #include "MotionMessages.h"
+#include "CDebugCaptureDlg.h"   // ★ デバッグ撮影ダイアログ
 #include <atlimage.h>
 #include <algorithm>
 
@@ -69,18 +70,51 @@ static void DrawStatusPill(CDC& dc, const CRect& r, const CString& text,
     dc.DrawText(text, t, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     dc.SetTextColor(old); dc.SetBkMode(oldBk);
 }
+
 static void GetStatusStyle(RunStatus st, CString& label,
     COLORREF& fill, COLORREF& border, COLORREF& txt)
 {
     switch (st) {
-    case RunStatus::Standby:  label = _T("待機");     fill = RGB(230, 230, 230); border = RGB(180, 180, 180); txt = RGB(20, 20, 20);  break;
-    case RunStatus::Ready:    label = _T("準備完了"); fill = RGB(200, 230, 255); border = RGB(60, 130, 200);  txt = RGB(20, 50, 90);  break;
-    case RunStatus::Running:  label = _T("運転中");   fill = RGB(190, 235, 190); border = RGB(60, 160, 60);   txt = RGB(15, 60, 15);  break;
-    case RunStatus::Done:     label = _T("検査終了"); fill = RGB(200, 245, 240); border = RGB(50, 160, 150);  txt = RGB(10, 80, 80);  break;
-    case RunStatus::Abnormal: label = _T("異常");     fill = RGB(255, 220, 180); border = RGB(220, 140, 60);  txt = RGB(90, 40, 0);   break;
-    case RunStatus::EStop:    label = _T("非常停止"); fill = RGB(255, 190, 190); border = RGB(220, 60, 60);   txt = RGB(90, 10, 10);  break;
+    case RunStatus::Standby:
+        label = _T("待機");
+        fill = RGB(230, 230, 230);
+        border = RGB(180, 180, 180);
+        txt = RGB(20, 20, 20);
+        break;
+    case RunStatus::Ready:
+        label = _T("準備完了");
+        fill = RGB(200, 230, 255);
+        border = RGB(60, 130, 200);
+        txt = RGB(20, 50, 90);
+        break;
+    case RunStatus::Running:
+        label = _T("運転中");
+        fill = RGB(190, 235, 190);
+        border = RGB(60, 160, 60);
+        txt = RGB(15, 60, 15);
+        break;
+    case RunStatus::Complete:
+        label = _T("検査終了");
+        fill = RGB(200, 245, 240);
+        border = RGB(50, 160, 150);
+        txt = RGB(10, 80, 80);
+        break;
+    case RunStatus::Abnormal:
+        label = _T("異常");
+        fill = RGB(255, 220, 180);
+        border = RGB(220, 140, 60);
+        txt = RGB(90, 40, 0);
+        break;
+    case RunStatus::EStop:
+        label = _T("非常停止");
+        fill = RGB(255, 190, 190);
+        border = RGB(220, 60, 60);
+        txt = RGB(90, 10, 10);
+        break;
     }
 }
+
+
 
 // ===================== CPE250925View =====================
 IMPLEMENT_DYNCREATE(CPE250925View, CView)
@@ -98,7 +132,12 @@ BEGIN_MESSAGE_MAP(CPE250925View, CView)
     ON_UPDATE_COMMAND_UI(ID_VIEW_NEXT, &CPE250925View::OnUpdateViewNext)
 
     ON_MESSAGE(WM_APP_UPDATE_STATUS_TIME, &CPE250925View::OnUpdateStatusTime)
+
+    ON_WM_LBUTTONDOWN()
     ON_WM_LBUTTONUP()
+    ON_WM_TIMER()
+    ON_WM_DESTROY()
+    ON_WM_ERASEBKGND()
 END_MESSAGE_MAP()
 
 CPE250925View::CPE250925View() noexcept {}
@@ -112,9 +151,12 @@ BOOL CPE250925View::PreCreateWindow(CREATESTRUCT& cs)
 void CPE250925View::OnInitialUpdate()
 {
     CView::OnInitialUpdate();
+
     if (m_imgPrev.IsNull()) m_imgPrev.Load(_T("C:\\Users\\youtheng\\Desktop\\vs\\PE250925\\Material\\prev.png"));
     if (m_imgNext.IsNull()) m_imgNext.Load(_T("C:\\Users\\youtheng\\Desktop\\vs\\PE250925\\Material\\next.png"));
     if (m_imgLogo.IsNull()) m_imgLogo.Load(_T("C:\\Users\\youtheng\\Desktop\\vs\\PE250925\\Material\\YE_logoOnly(W).png"));
+
+    // ★ ここにあった m_engine.Initialize() / m_nCaptureSetIndex 初期化は削除
 }
 
 void CPE250925View::OnDraw(CDC* pDC)
@@ -158,6 +200,7 @@ void CPE250925View::OnDraw(CDC* pDC)
     // 左：ロゴ
     int logoW = 0, logoH = 0;
     const int logoPad = 8;
+    m_rcLogo.SetRectEmpty();
     if (!m_imgLogo.IsNull()) {
         const int iw = m_imgLogo.GetWidth(), ih = m_imgLogo.GetHeight();
         if (iw > 0 && ih > 0) {
@@ -171,6 +214,9 @@ void CPE250925View::OnDraw(CDC* pDC)
             m_imgLogo.Draw(mem.m_hDC, x, y, logoW, logoH);
             SetBrushOrgEx(mem.m_hDC, oldOrg.x, oldOrg.y, nullptr);
             SetStretchBltMode(mem.m_hDC, old);
+
+            // ロゴのヒット矩形を保存（長押し判定用）
+            m_rcLogo.SetRect(x, y, x + logoW, y + logoH);
         }
     }
 
@@ -292,9 +338,6 @@ void CPE250925View::OnDraw(CDC* pDC)
     mem.SelectObject(oldBmp);
 }
 
-// ===== ここまで OnDraw 等 各関数が閉じていることを確認 =====
-
-
 // 印刷
 void CPE250925View::OnFilePrintPreview()
 {
@@ -350,23 +393,139 @@ void CPE250925View::OnViewNext()
     if (m_page + 1 < pageCount) { ++m_page; Invalidate(); }
 }
 
-// マウスクリックでページ送り（右上の画像ボタンをヒット）
-void CPE250925View::OnLButtonUp(UINT nFlags, CPoint pt)
-{
-    if (m_rcBtnPrev.PtInRect(pt)) { OnViewPrev(); return; }
-    if (m_rcBtnNext.PtInRect(pt)) { OnViewNext(); return; }
-    CView::OnLButtonUp(nFlags, pt);
-}
-
+// ツールバー/メニューの有効・無効制御
 void CPE250925View::OnUpdateViewPrev(CCmdUI* pCmdUI)
 {
+    // 先頭ページでは「前へ」を無効化
     pCmdUI->Enable(m_page > 0);
 }
 
 void CPE250925View::OnUpdateViewNext(CCmdUI* pCmdUI)
 {
+    // 最終ページでは「次へ」を無効化
     int pageCount = (int)GetDocument()->m_pages.size();
     pCmdUI->Enable(m_page + 1 < pageCount);
+}
+
+
+// 左クリック（長押し開始判定用）
+void CPE250925View::OnLButtonDown(UINT nFlags, CPoint pt)
+{
+    CView::OnLButtonDown(nFlags, pt);
+
+    // ロゴ上で押されたら長押し判定スタート
+    if (m_rcLogo.PtInRect(pt))
+    {
+        m_bLogoPressed = true;
+        m_ullLogoDownTick = GetTickCount64();  // ★ ここを64bit版に
+
+        if (m_nLogoTimerId == 0)
+        {
+            m_nLogoTimerId = SetTimer(LOGO_LONGPRESS_TIMER_ID, 100, nullptr);
+        }
+    }
+}
+
+// マウスクリックでページ送り（右上の画像ボタンをヒット）＋長押し解除
+void CPE250925View::OnLButtonUp(UINT nFlags, CPoint pt)
+{
+    // 長押しキャンセル
+    m_bLogoPressed = false;
+    if (m_nLogoTimerId != 0)
+    {
+        KillTimer(m_nLogoTimerId);
+        m_nLogoTimerId = 0;
+    }
+
+    // ページ送りボタン
+    if (m_rcBtnPrev.PtInRect(pt)) { OnViewPrev(); return; }
+    if (m_rcBtnNext.PtInRect(pt)) { OnViewNext(); return; }
+
+    CView::OnLButtonUp(nFlags, pt);
+}
+
+// タイマー（ロゴ長押しチェック）
+void CPE250925View::OnTimer(UINT_PTR nIDEvent)
+{
+    if (nIDEvent == LOGO_LONGPRESS_TIMER_ID)
+    {
+        if (m_bLogoPressed)
+        {
+            ULONGLONG now = GetTickCount64();            // ★ 64bit
+            ULONGLONG diff = now - m_ullLogoDownTick;     // ★ 64bit
+
+            if (diff >= LOGO_LONGPRESS_MS)
+            {
+                // 3秒以上押されていた → デバッグ画面を表示
+                m_bLogoPressed = false;
+
+                if (m_nLogoTimerId != 0)
+                {
+                    KillTimer(m_nLogoTimerId);
+                    m_nLogoTimerId = 0;
+                }
+
+                ShowDebugDialog();
+            }
+        }
+        else
+        {
+            if (m_nLogoTimerId != 0)
+            {
+                KillTimer(m_nLogoTimerId);
+                m_nLogoTimerId = 0;
+            }
+        }
+    }
+
+    CView::OnTimer(nIDEvent);
+}
+
+// View破棄時の後片付け
+void CPE250925View::OnDestroy()
+{
+    // デバッグダイアログを閉じる
+    if (m_pDebugDlg && ::IsWindow(m_pDebugDlg->GetSafeHwnd()))
+    {
+        m_pDebugDlg->DestroyWindow();
+    }
+    delete m_pDebugDlg;
+    m_pDebugDlg = nullptr;
+
+    // ★ ここにあった m_engine.Finalize() は削除
+
+    CView::OnDestroy();
+}
+
+BOOL CPE250925View::OnEraseBkgnd(CDC* pDC)
+{
+    // 何もしないことで、背景の白塗りを抑止
+    // → 自前のダブルバッファ描画だけが走るのでフリッカ軽減
+    return TRUE;
+}
+
+// デバッグ撮影ダイアログ表示
+void CPE250925View::ShowDebugDialog()
+{
+    // すでに開いている場合は前面に出すだけ
+    if (m_pDebugDlg && ::IsWindow(m_pDebugDlg->GetSafeHwnd()))
+    {
+        m_pDebugDlg->ShowWindow(SW_SHOWNORMAL);
+        m_pDebugDlg->SetForegroundWindow();
+        return;
+    }
+
+    // 新しく modeless で作成（★ CPhotometricEngine は渡さない）
+    m_pDebugDlg = new CDebugCaptureDlg(this);
+    if (!m_pDebugDlg->Create(IDD_DEBUG_CAPTURE, this))
+    {
+        AfxMessageBox(_T("デバッグキャプチャ画面の作成に失敗しました。"));
+        delete m_pDebugDlg;
+        m_pDebugDlg = nullptr;
+        return;
+    }
+
+    m_pDebugDlg->ShowWindow(SW_SHOWNORMAL);
 }
 
 // Doc→View 状態/時刻（時刻は無視）更新

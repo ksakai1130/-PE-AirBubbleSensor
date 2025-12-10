@@ -1,10 +1,11 @@
-﻿//SerialPane.cpp
+﻿// SerialPane.cpp
 #include "pch.h"
+#include "resource.h"                 // ★ これを必ず入れる
 #include "SerialPane.h"
 #include "MainFrm.h"
 
 #ifdef _DEBUG
-#define new DEBUG_NEW''
+#define new DEBUG_NEW                  // ★ ここはこの 1 行だけ
 #endif
 
 IMPLEMENT_DYNAMIC(CSerialPane, CDockablePane)
@@ -31,8 +32,12 @@ int CSerialPane::OnCreate(LPCREATESTRUCT lpCreateStruct)
 {
     if (CDockablePane::OnCreate(lpCreateStruct) == -1) return -1;
 
-    const DWORD outStyle = WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL | WS_BORDER;
-    const DWORD cmdStyle = WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_LEFT | ES_AUTOHSCROLL | WS_BORDER;
+    const DWORD outStyle = WS_CHILD | WS_VISIBLE | WS_TABSTOP |
+        ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL | WS_BORDER;
+
+    const DWORD cmdStyle = WS_CHILD | WS_VISIBLE | WS_TABSTOP |
+        ES_LEFT | ES_AUTOHSCROLL | WS_BORDER;
+
     const DWORD btnStyle = WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON;
     const DWORD chkStyle = WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX;
 
@@ -41,6 +46,7 @@ int CSerialPane::OnCreate(LPCREATESTRUCT lpCreateStruct)
     if (!m_cmd.Create(cmdStyle, rc, this, IDC_SERIAL_CMD))       return -1;
     if (!m_btnSend.Create(L"送信", btnStyle, rc, this, IDC_SERIAL_SEND)) return -1;
     if (!m_chkSim.Create(L"SIM(疑似)", chkStyle, rc, this, IDC_SERIAL_SIM)) return -1;
+    // ※ Run1010Stub 用ボタンは「デバッグ画面」に置く想定なので、ここでは作っていない
 
     // 既定フォント
     HFONT hGui = (HFONT)::GetStockObject(DEFAULT_GUI_FONT);
@@ -83,9 +89,20 @@ void CSerialPane::OnSize(UINT nType, int cx, int cy)
     rcOut.DeflateRect(pad, pad, pad, pad + cmdH + pad);
     m_output.MoveWindow(rcOut);
 
-    CRect rcCmd(rc.left + pad, rcOut.bottom + pad, rc.right - pad - btnW - pad - chkW, rc.bottom - pad);
-    CRect rcSend(rcCmd.right + pad, rcCmd.top, rcCmd.right + pad + btnW, rcCmd.bottom);
-    CRect rcSim(rcSend.right + pad, rcCmd.top, rcSend.right + pad + chkW, rcCmd.bottom);
+    CRect rcCmd(rc.left + pad,
+        rcOut.bottom + pad,
+        rc.right - pad - btnW - pad - chkW,
+        rc.bottom - pad);
+
+    CRect rcSend(rcCmd.right + pad,
+        rcCmd.top,
+        rcCmd.right + pad + btnW,
+        rcCmd.bottom);
+
+    CRect rcSim(rcSend.right + pad,
+        rcCmd.top,
+        rcSend.right + pad + chkW,
+        rcCmd.bottom);
 
     m_cmd.MoveWindow(rcCmd);
     m_btnSend.MoveWindow(rcSend);
@@ -147,16 +164,17 @@ void CSerialPane::OnSend()
     auto* pMF = DYNAMIC_DOWNCAST(CMainFrame, AfxGetMainWnd());
 
     if (m_simMode) {
-        // 疑似：基本は SIM,～ をそのまま MainFrame の Exec へ（実機には飛ばない）
-        //       GET,STATUS は MainFrame 側で疑似応答にしているのでそのままOK
+        // 疑似：基本は SIM,～ をそのまま MainFrame の Exec へ
         if (pMF) pMF->ExecCommandLine(s);
         else     m_stub.sendLine(s); // 念のためローカルエコー
     }
     else {
-        // 実機：MainFrame の実装に委譲（m_comm が送信）
+        // 実機：MainFrame に委譲（m_comm が送信）
         if (pMF) pMF->ExecCommandLine(s);
     }
 
     m_cmd.SetWindowTextW(L"");
     m_cmd.SetFocus();
 }
+
+

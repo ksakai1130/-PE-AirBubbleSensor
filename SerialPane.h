@@ -1,4 +1,4 @@
-﻿//SerialPane.h
+﻿// SerialPane.h
 #pragma once
 #include <afxwin.h>
 #include <afxext.h>
@@ -31,10 +31,11 @@ protected:
 
 private:
     // UI
-    CRichEditCtrl m_output; // ログ
-    CEdit         m_cmd;    // 入力
-    CButton       m_btnSend;
-    CButton       m_chkSim;
+    CRichEditCtrl m_output;   // ログ表示
+    CEdit         m_cmd;      // コマンド入力
+    CButton       m_btnSend;  // 送信ボタン
+    CButton       m_chkSim;   // SIM チェック
+    CButton       m_btnRunStub; // ★ Run1010Stub ボタン
 
     // 疑似実体（実機は MainFrame::m_comm に委譲）
     SimpleSerialStub m_stub;

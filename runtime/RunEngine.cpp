@@ -2,26 +2,67 @@
 
 #include "pch.h"
 #include "RunEngine.h"
+#include "ConfigIni.h" 
 
 RunEngine::RunEngine() {}
 RunEngine::~RunEngine() { stop(); }
+
+bool RunEngine::probeCameraOnStartup()
+{
+    // ini からカメラ IP を取得
+    std::wstring camIP = ReadIniString(L"Camera", L"IP", L"172.16.180.230");
+
+    if (m_sig.serialLog) {
+        std::wstring msg = L"[CHK] Camera connect test -> " + camIP;
+        m_sig.serialLog(msg);
+    }
+
+    // 一度だけ初期化して、すぐシャットダウンする簡易テスト
+    // カメラ本体の設定（露光・ゲインなど）をそのまま使用する
+    if (!m_cap.init(camIP, 20)) {
+        if (m_sig.serialLog)  m_sig.serialLog(L"[NG ] Camera connect FAILED");
+        if (m_sig.uiLog)      m_sig.uiLog(L"[ERR] Camera connect failed (startup)");
+        return false;
+    }
+
+
+    m_cap.shutdown();
+
+    if (m_sig.serialLog)
+        m_sig.serialLog(L"[OK ] Camera connect OK");
+
+    return true;
+}
 
 bool RunEngine::start()
 {
     if (m_running.exchange(true)) return true;
     m_stop = false;
 
-    // カメラ初期化（IP/露光は元コードの値）
-    if (!m_cap.init(L"172.16.180.230", 8000.0, 0.0, 20)) {
+    // ★ ini からカメラ IP を取得（なければデフォルト）
+    std::wstring camIP = ReadIniString(L"Camera", L"IP", L"172.16.180.230");
+
+    // ★ どのカメラに接続するかをシリアルログに出す
+    if (m_sig.serialLog)
+    {
+        std::wstring msg = L"[CFG] Camera IP = " + camIP;
+        m_sig.serialLog(msg);
+    }
+
+    // カメラ初期化（露光・ゲインはカメラ内部設定をそのまま使用）
+    if (!m_cap.init(camIP, 20))
+    {
         if (m_sig.uiLog) m_sig.uiLog(L"[ERR] Camera init failed");
         m_running = false;
         return false;
     }
 
+
     m_thrInspector = std::thread(&RunEngine::inspectorProc, this);
     m_thrRunner = std::thread(&RunEngine::runnerProc, this);
     return true;
 }
+
 
 void RunEngine::stop()
 {

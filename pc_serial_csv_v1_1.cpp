@@ -1,4 +1,5 @@
-﻿#include "pch.h"
+﻿// pc_serial_csv_v1_1.cpp
+#include "pch.h"
 /*
   PC template for CSV Protocol (MFC/Win32 friendly), v1.1
   - Commands per spec: HOME / MOVE_ABS,X,<mm> / MOVE_ABS,Y,<mm> / MOVE2_ABS,<x>,<y> / STOP / RESET / MODE,RUN|STOP / GET,STATUS
@@ -94,6 +95,7 @@ private:
     }
 
     void rxLoop();
+
     void feedBytes(const char* data, size_t n) {
         size_t i = 0;
         while (i < n) {
@@ -114,10 +116,14 @@ private:
             else {
                 std::scoped_lock lk(mx_);
                 buf_.push_back(c);
-                if (buf_.size() > (1u << 16)) buf_.clear();
+                if (buf_.size() > 65536u) buf_.clear();
             }
         }
     }
+
+    // ===== スタブ関連 =====
+    void pushLine(const std::string& line);
+    void emulateArduino(const std::string& lineRaw);
 
 private:
     HANDLE handle_ = INVALID_HANDLE_VALUE;
@@ -125,6 +131,14 @@ private:
     std::thread rxThread_{};
     std::atomic<bool> stopFlag_{ false };
     DWORD lastError_ = 0;
+
+    bool isStub_ = false;          // ★ STUBモードフラグ
+
+    // 簡易エミュレーション用ステータス（必要なら拡張可）
+    double stubX_ = 0.0;
+    double stubY_ = 0.0;
+    bool   stubHomed_ = false;
+    bool   stubRun_ = false;
 
     std::mutex mx_;
     std::condition_variable cv_;
@@ -135,6 +149,25 @@ private:
 
 bool SerialLineClient::open(const std::wstring& comName, uint32_t baud) {
     close();
+
+    // ★ STUB 判定：Port=STUB のときは仮想Arduinoモード
+    if (comName == L"STUB") {
+        isStub_ = true;
+        handle_ = INVALID_HANDLE_VALUE;
+        stopFlag_ = false;
+        lastError_ = 0;
+
+        // スタブ状態初期化
+        stubX_ = 0.0;
+        stubY_ = 0.0;
+        stubHomed_ = false;
+        stubRun_ = false;
+
+        return true;
+    }
+
+    isStub_ = false;
+
     std::wstring dev = normalizePortName(comName);
 
     HANDLE h = CreateFileW(dev.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
@@ -153,7 +186,7 @@ bool SerialLineClient::open(const std::wstring& comName, uint32_t baud) {
     to.ReadIntervalTimeout = MAXDWORD;
     if (!SetCommTimeouts(h, &to)) { lastError_ = GetLastError(); CloseHandle(h); return false; }
 
-    SetupComm(h, 1 << 15, 1 << 15);
+    SetupComm(h, 1u << 15, 1u << 15);
     PurgeComm(h, PURGE_RXABORT | PURGE_RXCLEAR | PURGE_TXABORT | PURGE_TXCLEAR);
 
     ovRead_.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
@@ -177,6 +210,12 @@ void SerialLineClient::close() {
 }
 
 bool SerialLineClient::writeLine(const std::string& line) {
+    // ★ STUBモードでは実機には送らずにエミュレーション
+    if (isStub_) {
+        emulateArduino(line);
+        return true;
+    }
+
     if (handle_ == INVALID_HANDLE_VALUE) return false;
     std::string out = line;
     if (out.empty() || out.back() != '\n') out.push_back('\n');
@@ -268,6 +307,105 @@ void SerialLineClient::rxLoop() {
         if (got == 0) { std::this_thread::sleep_for(std::chrono::milliseconds(1)); continue; }
         feedBytes(tmp.data(), got);
     }
+}
+
+// ===== スタブ用共通処理 =====
+void SerialLineClient::pushLine(const std::string& line) {
+    {
+        std::scoped_lock lk(mx_);
+        lines_.push_back(line);
+    }
+    cv_.notify_all();
+    if (onLine_) onLine_(line);
+}
+
+void SerialLineClient::emulateArduino(const std::string& lineRaw) {
+    // 改行を落とす
+    std::string line = lineRaw;
+    while (!line.empty() && (line.back() == '\r' || line.back() == '\n'))
+        line.pop_back();
+
+    // HOME
+    if (line == "HOME") {
+        stubX_ = 0.0;
+        stubY_ = 0.0;
+        stubHomed_ = true;
+        pushLine("DONE,HOME");
+        return;
+    }
+
+    // MOVE_ABS,X,?
+    if (line.rfind("MOVE_ABS,X", 0) == 0) {
+        double x = stubX_;
+        sscanf_s(line.c_str(), "MOVE_ABS,X,%lf", &x);
+        stubX_ = x;
+        pushLine("DONE,MOVE,X");
+        return;
+    }
+
+    // MOVE_ABS,Y,?
+    if (line.rfind("MOVE_ABS,Y", 0) == 0) {
+        double y = stubY_;
+        sscanf_s(line.c_str(), "MOVE_ABS,Y,%lf", &y);
+        stubY_ = y;
+        pushLine("DONE,MOVE,Y");
+        return;
+    }
+
+    // MOVE2_ABS,x,y
+    if (line.rfind("MOVE2_ABS", 0) == 0) {
+        double x = stubX_, y = stubY_;
+        sscanf_s(line.c_str(), "MOVE2_ABS,%lf,%lf", &x, &y);
+        stubX_ = x;
+        stubY_ = y;
+        pushLine("DONE,MOVE2");
+        return;
+    }
+
+
+    // STOP
+    if (line == "STOP") {
+        pushLine("DONE,STOP");
+        return;
+    }
+
+    // RESET
+    if (line == "RESET") {
+        stubX_ = 0.0;
+        stubY_ = 0.0;
+        stubHomed_ = false;
+        stubRun_ = false;
+        pushLine("OK");
+        return;
+    }
+
+    // MODE,RUN / MODE,STOP
+    if (line == "MODE,RUN") {
+        stubRun_ = true;
+        pushLine("EVENT,MODE,RUN");
+        return;
+    }
+    if (line == "MODE,STOP") {
+        stubRun_ = false;
+        pushLine("EVENT,MODE,STOP");
+        return;
+    }
+
+    // GET,STATUS
+    if (line == "GET,STATUS") {
+        char buf[128];
+        // STATUS,READY(or NOT_HOME),runFlag,x,y のイメージ
+        std::snprintf(buf, sizeof(buf),
+            "STATUS,%s,%s,%.3f,%.3f",
+            stubHomed_ ? "READY" : "NOT_HOME",
+            stubRun_ ? "RUN" : "STOP",
+            stubX_, stubY_);
+        pushLine(buf);
+        return;
+    }
+
+    // 不明コマンド
+    pushLine("ERR,UNKNOWN_CMD");
 }
 
 // ===== Arduino CSV ラッパ =====

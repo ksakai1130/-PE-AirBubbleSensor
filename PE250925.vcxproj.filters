@@ -34,6 +34,9 @@
     <Filter Include="comm">
       <UniqueIdentifier>{44a6f64e-a4ed-4309-9422-aa94d8992287}</UniqueIdentifier>
     </Filter>
+    <Filter Include="ImageProcessing">
+      <UniqueIdentifier>{b35d26a2-d46e-48db-a938-1a74926348ac}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="PE250925.h">
@@ -75,10 +78,7 @@
     <ClInclude Include="pch.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
-    <ClInclude Include="CaptureThread.h">
-      <Filter>ヘッダー ファイル</Filter>
-    </ClInclude>
-    <ClInclude Include="StatusDefs.h">
+    <ClInclude Include="CPhotometricCaptureThread.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
     <ClInclude Include="SerialLogHelper.h">
@@ -99,9 +99,6 @@
     <ClInclude Include="SimpleSerialStub.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
-    <ClInclude Include="pe_master.h">
-      <Filter>ヘッダー ファイル</Filter>
-    </ClInclude>
     <ClInclude Include="vision\InspectionResult.h">
       <Filter>vision</Filter>
     </ClInclude>
@@ -112,9 +109,6 @@
       <Filter>vision</Filter>
     </ClInclude>
     <ClInclude Include="motion\ArduinoComm_CSV.h">
-      <Filter>motion</Filter>
-    </ClInclude>
-    <ClInclude Include="motion\GridProgram.h">
       <Filter>motion</Filter>
     </ClInclude>
     <ClInclude Include="motion\status_parser_csv.h">
@@ -140,6 +134,18 @@
     </ClInclude>
     <ClInclude Include="comm\EventRouter.h">
       <Filter>comm</Filter>
+    </ClInclude>
+    <ClInclude Include="CDebugCaptureDlg.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="ConfigIni.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="ImageProcessing\PhotometricStereoUtil.h">
+      <Filter>ImageProcessing</Filter>
+    </ClInclude>
+    <ClInclude Include="motion\RunSequence1010Stub.h">
+      <Filter>motion</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
@@ -173,7 +179,7 @@
     <ClCompile Include="pch.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
-    <ClCompile Include="CaptureThread.cpp">
+    <ClCompile Include="CPhotometricCaptureThread.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
     <ClCompile Include="CsvSim.cpp">
@@ -182,16 +188,10 @@
     <ClCompile Include="SerialPane.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
-    <ClCompile Include="pe_master.cpp">
-      <Filter>ソース ファイル</Filter>
-    </ClCompile>
     <ClCompile Include="vision\CaptureEbusJAI.cpp">
       <Filter>vision</Filter>
     </ClCompile>
     <ClCompile Include="motion\ArduinoComm_CSV.cpp">
-      <Filter>motion</Filter>
-    </ClCompile>
-    <ClCompile Include="motion\GridProgram.cpp">
       <Filter>motion</Filter>
     </ClCompile>
     <ClCompile Include="pc_serial_csv_v1_1.cpp">
@@ -211,6 +211,15 @@
     </ClCompile>
     <ClCompile Include="comm\EventRouter.cpp">
       <Filter>comm</Filter>
+    </ClCompile>
+    <ClCompile Include="CDebugCaptureDlg.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
+    <ClCompile Include="ImageProcessing\PhotometricStereoUtil.cpp">
+      <Filter>ImageProcessing</Filter>
+    </ClCompile>
+    <ClCompile Include="motion\RunSequence1010Stub.cpp">
+      <Filter>motion</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>

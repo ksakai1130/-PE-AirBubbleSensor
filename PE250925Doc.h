@@ -56,6 +56,12 @@ public:
     // デバッグ／試作用のダミーデータ生成
     void SeedDummy();
 
+    // ★ここに追加（撮影結果をDocに反映するためのヘルパ）
+    void SetWorkResultByIndex(
+        int globalIndex,           // 0,1,2,... の通し番号
+        const CString& ylPath,     // YL の Albedo パス（空なら変更しない）
+        const CString& ysPath);    // YS の Albedo パス（空なら変更しない）
+
     // ===== 共通ステータス（Ctrl+LでもArduinoでも同じ経路） =====
     // NO-STATUS：Docは致命系（EStop/Abnormal）のみ反映。その他はMainFrmが最終決定。
     RunStatus m_runStatus = RunStatus::Standby;   // 唯一の現在ステータス

@@ -2,11 +2,13 @@
 // File: vision/CaptureEbusJAI.h
 // ============================
 #pragma once
+
 #include <cstdint>
 #include <vector>
 #include <string>
 
-struct ImageGray {
+struct ImageGray
+{
     int width = 0;
     int height = 0;
     int stride = 0;
@@ -14,18 +16,26 @@ struct ImageGray {
 };
 
 // JAI + eBUS SDK (GigE Vision) カメラ単発キャプチャ（ソフトトリガ）
-class CaptureEbusJAI {
+//   ※露光・ゲインなどは「カメラ本体に保存されている設定」をそのまま使う
+class CaptureEbusJAI
+{
 public:
+    // ip_or_uid:
+    //   L"172.16.180.169" みたいな IP
+    //   もしくは UniqueID（空文字なら最初に見つかったカメラ）
+    //
+    // payloadBuffers:
+    //   PvPipeline に積むバッファ数（デフォルト 8）
     bool init(const std::wstring& ip_or_uid,
-        double exposure_us,
-        double gain_db = 0.0,
         int payloadBuffers = 8);
 
-    bool grab(ImageGray& out, uint32_t timeout_ms = 1000);
+    // timeout_ms: TriggerSoftware してからの待ち時間
+    bool grab(ImageGray& out, uint32_t timeout_ms = 2000);
+
+    // 後始末（AcquisitionStop / StreamDisable / Pipeline Stop / Disconnect など）
     void shutdown();
 
 private:
-    bool configureGenICam(double exposure_us, double gain_db);
     bool startAcquisition();
     void stopAcquisition();
 

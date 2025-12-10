@@ -1,5 +1,4 @@
-﻿// motion/ArduinoComm_CSV.h
-#pragma once
+﻿#pragma once
 
 #include <windows.h>
 #include <string>
@@ -37,8 +36,7 @@ public:
     void OnLineFromWorker(const std::string& lineUtf8);
 
 private:
-    template<class Fn>
-    int launchReq(Fn fn, const wchar_t* name);
+    int launchReq(const wchar_t* name);  // ★テンプレートやめてシンプルに
 
 private:
     HWND              m_hwnd = nullptr;

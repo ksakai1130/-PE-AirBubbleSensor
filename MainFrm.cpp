@@ -18,6 +18,9 @@
 #include "motion/ArduinoComm_CSV.h"
 #include "SerialLogHelper.h"
 #include "MotionMessages.h"
+#include "ConfigIni.h"
+#include "CPhotometricCaptureThread.h"
+
 
 #include <mmsystem.h>
 #include <filesystem>
@@ -83,6 +86,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWndEx)
 
     // 色付きログ（OutputWnd 経由）
     ON_MESSAGE(WM_APP_APPEND_LOG, &CMainFrame::OnAppendLog)
+
 END_MESSAGE_MAP()
 
 CMainFrame::CMainFrame() noexcept
@@ -165,8 +169,16 @@ int CMainFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
     m_wndSerial.ShowWindow(SW_SHOW);
     m_wndSerial.UpdateWindow();
 
-    // 起動時は STUB 自動接続
-    m_comm.Open(L"STUB", 115200, m_hWnd);
+    // ★ Arduino 通信設定を ini から読み込み
+    //   PEConfig.ini 例:
+    //   [Arduino]
+    //   Port=STUB        ; 実機未接続時は STUB のままでOK（現在のスタブ動作と同じ）
+    //   BaudRate=115200
+    std::wstring port = ReadIniString(L"Arduino", L"Port", L"STUB");
+    int baud = ReadIniInt(L"Arduino", L"BaudRate", 115200);
+
+    // 起動時は ini の設定で自動接続
+    m_comm.Open(port, static_cast<uint32_t>(baud), m_hWnd);
 
     // RunEngine 配線
     RunSignals sig;
@@ -201,8 +213,12 @@ int CMainFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
     adp.postOkForComplete = [this]() { m_lastCmdTok = L"COMPLETE"; Sim_PostLine(L"OK"); };
     m_run.setMotion(adp);
 
+    // ★ 起動時デバイスチェック（カメラ）
+    m_run.probeCameraOnStartup();
+
     return 0;
 }
+
 
 BOOL CMainFrame::PreTranslateMessage(MSG* pMsg)
 {
@@ -238,8 +254,12 @@ void CMainFrame::OnToggleMute() {
 
 LRESULT CMainFrame::OnSerialLine(WPARAM, LPARAM lp)
 {
-    std::unique_ptr<CString> p((CString*)lp); if (!p) return 0;
-    CString line = *p; line.Trim();
+    // lParam には new CString(...) が入ってくる契約
+    auto ptr = std::unique_ptr<CString>(reinterpret_cast<CString*>(lp));
+    if (!ptr) return 0;
+
+    CString line = *ptr;
+    line.Trim();
 
     // Docへ転送
     if (auto* v = DYNAMIC_DOWNCAST(CPE250925View, GetActiveView())) {
@@ -269,12 +289,14 @@ LRESULT CMainFrame::OnSerialLine(WPARAM, LPARAM lp)
     // OK は直前トークンに従ってUI更新（元実装踏襲）
     if (line == L"OK") {
         if (m_lastCmdTok == L"HOME") {
-            m_state = UiState::Ready; m_mode = L"STOP";
+            m_state = UiState::Ready;
+            m_mode = L"STOP";
             SetMessageText(L"OK(HOME)");
             Sim_PostLine(L"UI,STATUS,READY");
         }
         else if (m_lastCmdTok == L"MODE,RUN") {
-            m_mode = L"RUN"; m_state = UiState::Run;
+            m_mode = L"RUN";
+            m_state = UiState::Run;
             m_audio.play(AudioEvent::RunStart);
             SetMessageText(L"OK(MODE,RUN)");
             Sim_PostLine(L"UI,STATUS,RUN");
@@ -287,13 +309,18 @@ LRESULT CMainFrame::OnSerialLine(WPARAM, LPARAM lp)
             m_run.stop();
         }
         else if (m_lastCmdTok == L"RESET") {
-            m_state = UiState::Ready; m_mode = L"STOP"; SetMessageText(L"OK(RESET)");
+            m_state = UiState::Ready;
+            m_mode = L"STOP";
+            SetMessageText(L"OK(RESET)");
         }
         else if (m_lastCmdTok == L"MOVE2") {
-            m_state = UiState::Run; m_mode = L"RUN"; SetMessageText(L"OK(MOVE2)");
+            m_state = UiState::Run;
+            m_mode = L"RUN";
+            SetMessageText(L"OK(MOVE2)");
         }
         else if (m_lastCmdTok == L"COMPLETE") {
-            m_state = UiState::Complete; m_mode = L"STOP";
+            m_state = UiState::Complete;
+            m_mode = L"STOP";
             m_audio.play(AudioEvent::Complete);
             SetMessageText(L"OK(COMPLETE)");
             Sim_PostLine(L"UI,STATUS,COMPLETE");
@@ -301,6 +328,7 @@ LRESULT CMainFrame::OnSerialLine(WPARAM, LPARAM lp)
         else {
             SetMessageText(L"OK");
         }
+
         ++m_okSeq;
         UpdateStatusBar();
         return 0;
@@ -310,6 +338,7 @@ LRESULT CMainFrame::OnSerialLine(WPARAM, LPARAM lp)
     router.onSerialLine(line, (int&)m_okSeq);
     return 0;
 }
+
 
 LRESULT CMainFrame::OnReqDone(WPARAM, LPARAM lp)
 {
@@ -407,6 +436,23 @@ LRESULT CMainFrame::OnAppendLog(WPARAM wParam, LPARAM lParam)
     m_wndOutput.SerialLog(_T("LOG"), msg, col);
     return 0;
 }
+
+LRESULT CMainFrame::OnCaptureLog(WPARAM, LPARAM lParam)
+{
+    std::unique_ptr<CString> p(reinterpret_cast<CString*>(lParam));
+    if (!p) return 0;
+
+    CString s;
+    s.Format(L"[CAP] %s", (LPCWSTR)*p);
+
+    auto* q = new CString(s);
+    PostMessage(WM_APP_APPEND_LOG,
+        (WPARAM)RGB(0, 160, 0),
+        (LPARAM)q);
+
+    return 0;
+}
+
 
 void CMainFrame::OnDestroy()
 {

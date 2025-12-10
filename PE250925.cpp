@@ -3,10 +3,10 @@
  * ----------------------------------------------------------------------------
  * 目的:
  *   - MFCアプリ本体（theApp を含む）。UI 初期化・SDI ドキュメント/ビュー/フレームの
- *     構築を行い、起動/終了で PC(マスター)制御スレッドを Start/Stop する。
+ *     構築を行う。
  *
  * 注意:
- *   - 制御ロジックは pe_master.{h,cpp} 側に分離済み。本ファイルは MFC 周りのみ。
+ *   - 制御ロジックは別ソース側に分離済み。本ファイルは MFC 周りのみ。
  *   - UserImages.bmp が無いという MFC の警告ログは UI カスタム画像が無いだけで無害。
  * ----------------------------------------------------------------------------
  */
@@ -22,16 +22,13 @@
 #include "PE250925Doc.h"
 #include "PE250925View.h"
 
- // マスター制御 API
-#include "pe_master.h"
-
 #ifdef _DEBUG
 #  define new DEBUG_NEW
 #endif
 
-// ============================================================================
-// CPE250925App
-// ============================================================================
+ // ============================================================================
+ // CPE250925App
+ // ============================================================================
 
 BEGIN_MESSAGE_MAP(CPE250925App, CWinAppEx)
     ON_COMMAND(ID_APP_ABOUT, &CPE250925App::OnAppAbout)
@@ -122,20 +119,12 @@ BOOL CPE250925App::InitInstance()
     m_pMainWnd->ShowWindow(SW_SHOW);
     m_pMainWnd->UpdateWindow();
 
-    // ====== ここで PC(マスター)制御スレッドを起動 ======
-    // 既定 COM ポートで開始（必要なら pe_master::Start(L"COMx") に変更）
-    if (!pe_master::IsRunning())
-        pe_master::Start(L"COM3");
-
     return TRUE;
 }
 
 // 終了処理
 int CPE250925App::ExitInstance()
 {
-    // ====== PC(マスター)制御スレッドを停止 ======
-    pe_master::Stop();
-
     AfxOleTerm(FALSE);
     return CWinAppEx::ExitInstance();
 }

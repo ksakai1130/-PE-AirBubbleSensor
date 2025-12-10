@@ -43,6 +43,9 @@ public:
     bool start();     // カメラ初期化＋スレッド起動
     void stop();      // スレッド停止＋合流
 
+    // ★ 追加：起動時に1回だけカメラ接続を確認する
+    bool probeCameraOnStartup();
+
 private:
     struct FrameItem { ImageGray img; int col = 0; int row = 0; std::wstring tag; };
 

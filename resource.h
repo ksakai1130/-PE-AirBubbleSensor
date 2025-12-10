@@ -84,29 +84,32 @@
 #define IDS_FIND_TAB                    302
 #define IDS_EXPLORER                    305
 #define IDS_EDIT_MENU                   306
-// motion csv commands
-#define ID_SERIAL_CONNECT       61001
-#define ID_SERIAL_DISCONNECT    61002
-#define ID_CMD_HOME             61010
-#define ID_CMD_MOVE2            61011
-#define ID_CMD_STOP             61012
-#define ID_CMD_RESET            61013
-#define ID_MODE_RUN             61020
-#define ID_MODE_STOP            61021
-#define ID_TOGGLE_MUTE          61030
-
+#define IDD_DEBUG_CAPTURE               310
+#define IDC_BTN_PHOTOMETRIC             1000
+#define IDC_BTN_ALLLIGHT                1002
+#define IDC_BTN_ALLLIGHT2               1003
+#define IDC_BTN_stb                     1004
 #define ID_32771                        32771
 #define ID_32772                        32772
 #define ID_VIEW_PREV                    32773
 #define ID_VIEW_NEXT                    32774
+#define ID_SERIAL_CONNECT               61001
+#define ID_SERIAL_DISCONNECT            61002
+#define ID_CMD_HOME                     61010
+#define ID_CMD_MOVE2                    61011
+#define ID_CMD_STOP                     61012
+#define ID_CMD_RESET                    61013
+#define ID_MODE_RUN                     61020
+#define ID_MODE_STOP                    61021
+#define ID_TOGGLE_MUTE                  61030
 
 // Next default values for new objects
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
-#define _APS_NEXT_RESOURCE_VALUE        310
+#define _APS_NEXT_RESOURCE_VALUE        312
 #define _APS_NEXT_COMMAND_VALUE         32775
-#define _APS_NEXT_CONTROL_VALUE         1000
-#define _APS_NEXT_SYMED_VALUE           310
+#define _APS_NEXT_CONTROL_VALUE         1005
+#define _APS_NEXT_SYMED_VALUE           313
 #endif
 #endif

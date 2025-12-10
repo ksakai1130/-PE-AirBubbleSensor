@@ -27,10 +27,13 @@
 #include "motion/ArduinoComm_CSV.h"
 
 // ---- 追加：分割したモジュール群 ----
-#include "util/Strings.h"        // UiState / ToJP
+#include "util/Strings.h"         // UiState / ToJP
 #include "notify/AudioNotifier.h" // 音声通知
 #include "ui/CmdConsole.h"        // 簡易コンソール
 #include "runtime/RunEngine.h"    // 走行・検査ランタイム
+
+// ★ 追加：フォトメト撮影エンジン
+#include "CPhotometricCaptureThread.h"
 
 class CMainFrame : public CFrameWndEx
 {
@@ -42,6 +45,9 @@ protected:
 public:
     // 通信
     ArduinoCommCSV m_comm;            // シリアル制御ラッパ
+
+    // ★ フォトメト撮影エンジン（カメラ＋PD4）
+    CPhotometricCaptureThread m_photo;
 
     // 音声／コンソール／ランエンジン
     AudioNotifier  m_audio;           // WAVロード＆再生・ミュート
@@ -122,6 +128,9 @@ protected:
 
     // 追加：色付きログ受信（OutputWnd 経由でUIへ反映）
     afx_msg LRESULT OnAppendLog(WPARAM wParam, LPARAM lParam);
+
+    // ★追加：キャプチャスレッドのログを受け取って出力ペインへ流す
+    afx_msg LRESULT OnCaptureLog(WPARAM wParam, LPARAM lParam);
 
     DECLARE_MESSAGE_MAP()
 

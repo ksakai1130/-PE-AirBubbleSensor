@@ -44,37 +44,74 @@ void CPE250925Doc::Serialize(CArchive& ar)
         // TODO: 読込
     }
 }
-
 void CPE250925Doc::SeedDummy()
 {
     m_pages.clear();
 
-    const int firstPalette = 5120001;   // 起点
-    const int totalPages = 10;        // 10ページ
-    const int worksPerPage = 5;         // 1ページ=5ワーク（表示は5列）
+    const int firstPalette = 5120001;  // 起点
+    const int totalPages = 10;       // 10ページ
+    const int worksPerPage = 5;        // 1ページ=5ワーク（表示は5列）
 
-    for (int p = 0; p < totalPages; ++p) {
+    for (int p = 0; p < totalPages; ++p)
+    {
         PageViewData page;
 
         const int paletteCode = firstPalette + p * worksPerPage;
         page.paletteNo.Format(_T("%d"), paletteCode);
 
-        for (int i = 0; i < worksPerPage; ++i) {
+        for (int i = 0; i < worksPerPage; ++i)
+        {
             WorkViewData w;
             const int productCode = paletteCode + i;
             w.productNo.Format(_T("%d"), productCode);
 
-            bool ylNG = ((i % 3) == 1);
-            bool ysNG = ((i % 4) == 2);
-            w.ylJudge = ylNG ? Judge::NG : Judge::OK;
-            w.ysJudge = ysNG ? Judge::NG : Judge::OK;
-
-            if (w.ylJudge == Judge::NG) w.ylImagePath = _T("C:\\Users\\youtheng\\Desktop\\vs\\PE250925\\test.bmp");
-            if (w.ysJudge == Judge::NG) w.ysImagePath = _T("C:\\Users\\youtheng\\Desktop\\vs\\PE250925\\test.bmp");
+            // ★初期状態：画像パスは空、判定も初期値にする
+            //  - 「最初は全部OKでいい」なら Judge::OK
+            //  - 「色も付けたくない」enum に None / Unknown があればそれを使う
+            w.ylJudge = Judge::OK;
+            w.ysJudge = Judge::OK;
+            w.ylImagePath.Empty();
+            w.ysImagePath.Empty();
 
             page.works[i] = w;
         }
+
         m_pages.push_back(page);
+    }
+
+    UpdateAllViews(nullptr);
+}
+
+// ★撮影で得られた Albedo パスを Doc に反映するヘルパ
+//  globalIndex: 0,1,2,... の通し番号（例: setIndex-1 をそのまま入れる）
+//  ylPath / ysPath が空文字なら、その側は変更しない
+void CPE250925Doc::SetWorkResultByIndex(
+    int globalIndex,
+    const CString& ylPath,
+    const CString& ysPath)
+{
+    const int worksPerPage = 5;
+
+    if (globalIndex < 0) return;
+
+    int pageIndex = globalIndex / worksPerPage;
+    int workIndex = globalIndex % worksPerPage;
+
+    if (pageIndex < 0 || pageIndex >= (int)m_pages.size()) return;
+    if (workIndex < 0 || workIndex >= worksPerPage) return;
+
+    WorkViewData& w = m_pages[pageIndex].works[workIndex];
+
+    // 今回は「全部NGとしていい」とのことなので、画像を入れた側はNGにしておく
+    if (!ylPath.IsEmpty())
+    {
+        w.ylImagePath = ylPath;
+        w.ylJudge = Judge::NG;
+    }
+    if (!ysPath.IsEmpty())
+    {
+        w.ysImagePath = ysPath;
+        w.ysJudge = Judge::NG;
     }
 
     UpdateAllViews(nullptr);
