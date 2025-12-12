@@ -11,6 +11,7 @@
 #include "../SerialLogHelper.h"  // LogSerial
 #include <atlconv.h>             // CA2W
 
+
 // 完了通知と擬似受信「OK」をUIに投げる
 static void PostOk(HWND h)
 {

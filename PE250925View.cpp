@@ -51,6 +51,8 @@ static void DrawImageFit(CDC& dc, const CString& path, const CRect& box)
     img.Draw(dc.m_hDC, x, y, w, h);
     SetStretchBltMode(dc.m_hDC, old);
 }
+
+// （※今は使っていないが残しておく旧バッジ描画）
 static void DrawBadge(CDC& dc, const CRect& r, bool isOK)
 {
     COLORREF c = isOK ? RGB(125, 181, 125) : RGB(220, 30, 30);
@@ -60,6 +62,39 @@ static void DrawBadge(CDC& dc, const CRect& r, bool isOK)
     dc.DrawText(isOK ? _T("OK") : _T("NG"), (LPRECT)&r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     dc.SetTextColor(old); dc.SetBkMode(oldBk);
 }
+
+// ★ Judge に応じて "-", OK, NG を描く
+static void DrawJudgeBadge(CDC& dc, const CRect& r, Judge j)
+{
+    CString text;
+    COLORREF fill;
+
+    switch (j)
+    {
+    case Judge::OK:
+        text = _T("OK");
+        fill = RGB(125, 181, 125);      // 緑
+        break;
+    case Judge::NG:
+        text = _T("NG");
+        fill = RGB(220, 30, 30);        // 赤
+        break;
+    case Judge::Unknown:
+    default:
+        text = _T("-");
+        fill = RGB(180, 180, 180);      // グレー
+        break;
+    }
+
+    DrawRoundedRect(dc, r, fill, fill);
+
+    int oldBk = dc.SetBkMode(TRANSPARENT);
+    COLORREF old = dc.SetTextColor(RGB(255, 255, 255));
+    dc.DrawText(text, (LPRECT)&r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    dc.SetTextColor(old);
+    dc.SetBkMode(oldBk);
+}
+
 static void DrawStatusPill(CDC& dc, const CRect& r, const CString& text,
     COLORREF fill, COLORREF border, COLORREF txt = RGB(0, 0, 0))
 {
@@ -290,17 +325,34 @@ void CPE250925View::OnDraw(CDC* pDC)
         CRect cell(rcBody.left + c * colW, rcBody.top,
             rcBody.left + (c + 1) * colW - 2, rcBody.bottom - 2);
 
-        const bool overallOK = (w.ylJudge == Judge::OK && w.ysJudge == Judge::OK);
-        const COLORREF bg = overallOK ? RGB(210, 235, 210) : RGB(255, 205, 205);
+        // ★★ ワーク全体の判定（Unknown / OK / NG） ★★
+        Judge overall = w.judge();
+        const bool isUnknown = (overall == Judge::Unknown);
+        const bool isOK = (overall == Judge::OK);
+
+        // 背景色：未検査は中立グレー、それ以外は OK/NG で色分け
+        COLORREF bg;
+        if (isUnknown)
+        {
+            bg = RGB(235, 235, 235);              // 未検査：薄いグレー
+        }
+        else
+        {
+            bg = isOK ? RGB(210, 235, 210)        // OK：薄い緑
+                : RGB(255, 205, 205);       // NG：薄い赤
+        }
         DrawRoundedRect(mem, cell, bg);
 
         // 製品番号帯
         CRect rProd = cell; rProd.bottom = rProd.top + 24; rProd.DeflateRect(6, 4);
         mem.DrawText(w.productNo, rProd, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
-        // 判定バッジ
-        CRect rBadge = rProd; rBadge.top = rProd.bottom + 4; rBadge.bottom = rBadge.top + 26; rBadge.DeflateRect(8, 0);
-        DrawBadge(mem, rBadge, overallOK);
+        // 判定バッジ（overall に応じて "-", OK, NG）
+        CRect rBadge = rProd;
+        rBadge.top = rProd.bottom + 4;
+        rBadge.bottom = rBadge.top + 26;
+        rBadge.DeflateRect(8, 0);
+        DrawJudgeBadge(mem, rBadge, overall);
 
         // YL/YS 画像枠
         const int labelH = 18;

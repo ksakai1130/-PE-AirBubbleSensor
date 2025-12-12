@@ -251,6 +251,19 @@ bool CaptureEbusJAI::grab(ImageGray& out, uint32_t timeout_ms)
     //   カメラ側を「TriggerMode=On / TriggerSource=Software」に保存しておいてください。
     DBG("[eBUS-grab] TriggerSoftware...\n");
 
+    // ★1: dev_ が有効かチェック
+    if (dev_ == nullptr)
+    {
+        DBG("[eBUS-grab] ERROR: dev_ is null (device not connected?)\n");
+        return false;   // 戻り値の型に合わせて適宜
+    }
+    // ★2: 接続状態を確認（使えるなら）
+    if (!dev_->IsConnected())
+    {
+        DBG("[eBUS-grab] ERROR: device is not connected\n");
+        return false;
+    }
+
     auto* params = dev_->GetParameters();
     if (auto trig = dynamic_cast<PvGenCommand*>(params->Get("TriggerSoftware")))
     {

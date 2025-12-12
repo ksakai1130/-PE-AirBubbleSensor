@@ -6,20 +6,41 @@
 #include <string>
 #include "MotionMessages.h"   // ★ RunStatus / WM_APP_* を共通化
 
-// 判定
-enum class Judge { OK, NG };
+// 判定（★ 未検査を追加）
+enum class Judge { Unknown, OK, NG };
 
 struct WorkViewData {
     CString productNo;
-    Judge   ylJudge = Judge::OK;
-    Judge   ysJudge = Judge::OK;
+    // ★ 初期値は「未検査」
+    Judge   ylJudge = Judge::Unknown;
+    Judge   ysJudge = Judge::Unknown;
     CString ylImagePath;
     CString ysImagePath;
 
+    // ★ 判定ルール：
+//   ・YL/YSとも Unknown → 全体も Unknown（「-」表示）
+//   ・どちらか一方でも NG → 全体 NG
+//   ・それ以外（結果があって NG なし）→ 全体 OK
     Judge judge() const {
-        return (ylJudge == Judge::OK && ysJudge == Judge::OK) ? Judge::OK : Judge::NG;
+        const bool hasYL = (ylJudge != Judge::Unknown);
+        const bool hasYS = (ysJudge != Judge::Unknown);
+
+        // どちらの結果もまだない → 未検査
+        if (!hasYL && !hasYS) {
+            return Judge::Unknown;
+        }
+
+        // どちらか一方でも NG が出ていれば NG
+        if (ylJudge == Judge::NG || ysJudge == Judge::NG) {
+            return Judge::NG;
+        }
+
+        // それ以外（OK しかない or 片側だけOK）は OK とみなす
+        return Judge::OK;
     }
+
 };
+
 
 // 1ページ（=1パレット）
 struct PageViewData {
